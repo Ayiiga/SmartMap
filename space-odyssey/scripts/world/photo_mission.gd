@@ -929,7 +929,7 @@ func _refresh_interface() -> void:
 			_action.text = "PAUSE FLIGHT" if _running else ("IGNITE ▶" if _altitude < 1.0 else "RESUME FLIGHT ▶")
 			_secondary.text = "THRUST +"
 		"transfer":
-			_hud.text = "MOON TRANSFER\nRANGE %d%%\nBURNS %d/%d\nFUEL %d%%" % [int(_distance), _course_burns, BURN_GATES.size(), int(_fuel)]
+			_hud.text = "MOON TRANSFER\nRANGE %d%%\nBURNS %d/%d\nFUEL %d%%\nCOINS %d" % [int(_distance), _course_burns, BURN_GATES.size(), int(_fuel), GameState.coins]
 			var window_open: bool = _course_burns < BURN_GATES.size() and _distance >= BURN_GATES[_course_burns] - 8.0
 			_objective.text = "COAST TO THE MOON" if not window_open else ("BURN WINDOW · COURSE ALIGNED" if _course_error.length() <= ALIGNMENT else "BURN WINDOW · CENTER THE CUE")
 			_action.text = "PAUSE FLIGHT" if _running else "RESUME TRANSFER ▶"
