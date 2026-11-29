@@ -45,5 +45,9 @@ assert 'var row: VBoxContainer = _setting_row(' in settings
 assert "[node name=\"PhotoMission\" type=\"Control\"]" in scene
 assert "permissions/internet=false" in read("export_presets.cfg")
 assert "phase7_photo_contract.py" in workflow.read_text(encoding="utf-8"), "Photo mission not covered by build gate"
+pickups = read("scripts/flight/flight_pickups.gd")
+assert "claim_flight_pickup" in pickups and "flight_pickups" in state
+assert "_advance_lunar_task()" in mission and "prepare_campaign_next" in mission
+assert 'call_deferred("begin_photo_expedition", _next_destination)' in mission
 print("PASS: playable image-layered 2.5D mission assets, controls, rewards, offline checkpoint routing")
 print("NOT VERIFIED: photographic sprite quality and 30 FPS on a real Android phone")
