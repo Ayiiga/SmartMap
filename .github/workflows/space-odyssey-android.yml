@@ -10,6 +10,7 @@ on:
       - 'feature/space-odyssey-phase2-android'
       - 'feature/space-odyssey-radio-comets-audio'
       - 'feature/space-odyssey-lunar-mars-progression'
+      - 'feature/gigaorbit-m1-earth-moon'
       - 'main'
     paths:
       - 'space-odyssey/**'
@@ -153,6 +154,24 @@ jobs:
           test -s build/GigaOrbit_FreshQA.apk
           unzip -tq build/GigaOrbit_FreshQA.apk
           sha256sum build/GigaOrbit_FreshQA.apk > build/GigaOrbit_FreshQA.apk.sha256
+      - name: Export and verify dedicated RC4 QA APK
+        run: |
+          set -eu
+          godot --headless --path . --export-debug "Android Release Candidate" build/GigaOrbit_Android_RC4.apk > /tmp/godot-rc4-export.log 2>&1 || { cat /tmp/godot-rc4-export.log; exit 1; }
+          test -s build/GigaOrbit_Android_RC4.apk
+          unzip -tq build/GigaOrbit_Android_RC4.apk
+          /usr/lib/android-sdk/build-tools/33.0.2/apksigner verify --verbose --print-certs build/GigaOrbit_Android_RC4.apk
+          /usr/lib/android-sdk/build-tools/33.0.2/zipalign -c 4 build/GigaOrbit_Android_RC4.apk
+          sha256sum build/GigaOrbit_Android_RC4.apk > build/GigaOrbit_Android_RC4.apk.sha256
+      - name: Upload dedicated RC4 QA APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GigaOrbit-RC4-QA
+          path: |
+            space-odyssey/build/GigaOrbit_Android_RC4.apk
+            space-odyssey/build/GigaOrbit_Android_RC4.apk.sha256
+          if-no-files-found: error
+          retention-days: 30
       - name: Upload verified APK
         uses: actions/upload-artifact@v4
         with:
