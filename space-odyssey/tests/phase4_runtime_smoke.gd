@@ -26,11 +26,13 @@ func _run() -> void:
 	GameState.destination_planet = "mars"
 	await _probe("res://scenes/world/planet_transfer.tscn", "planet_transfer")
 	await _probe("res://scenes/world/planet_landing.tscn", "planet_landing")
+	GameState.moon_eva_complete = false
+	GameState.flight_pickups.clear()
 	await _probe("res://scenes/world/photo_mission.tscn", "photo_mission")
 	GameState.destination_planet = "mars"
 	await _probe("res://scenes/world/photo_expedition.tscn", "mars_photo")
 	GameState.completed_planets["mars"] = true
-	for body: String in ["europa", "jupiter", "titan"]:
+	for body: String in ["europa", "jupiter", "saturn", "titan", "neptune"]:
 		GameState.destination_planet = body
 		await _probe("res://scenes/world/photo_expedition.tscn", body + "_photo")
 	for failure: String in failures:
@@ -108,7 +110,7 @@ func _probe(path: String, screen: String) -> void:
 				node.call("_interact")
 				if not GameState.moon_eva_complete:
 					failures.append("Moon EVA sample return did not award completion")
-		"photo_mission", "mars_photo", "europa_photo", "titan_photo", "jupiter_photo":
+		"photo_mission", "mars_photo", "europa_photo", "titan_photo", "jupiter_photo", "saturn_photo", "neptune_photo":
 			await _flight_and_surface(node, screen)
 		"planet_landing":
 			_expect_button(node, "BRAKE", screen)
@@ -136,7 +138,7 @@ func _probe(path: String, screen: String) -> void:
 
 func _flight_and_surface(scene: Node, screen: String) -> void:
 	var moon: bool = screen == "photo_mission"
-	var surface: bool = screen != "jupiter_photo"
+	var surface: bool = screen not in ["jupiter_photo", "saturn_photo", "neptune_photo"]
 	var tick: String = "_physics_process" if moon else "_process"
 	var axis_key: String = "_steer" if moon else "_axis"
 	var range_key: String = "_eva_x" if moon else "_position"
@@ -168,6 +170,15 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 		failures.append("%s skipped ascent scenes or stopped at orbit" % screen)
 		return
 	if moon:
+		var pickup: Control = scene.get("_pickup_display")
+		var before: int = GameState.coins
+		if pickup.call("advance", "moon", 14.0, 0.65, 1.0) != "":
+			failures.append("Pickup accepted the wrong steering lane")
+		if pickup.call("advance", "moon", 14.0, -0.65, 1.0) != "+25 COINS" or GameState.coins != before + 25:
+			failures.append("Aligned coin beacon did not credit wallet")
+		GameState.load_local()
+		if pickup.call("advance", "moon", 14.0, -0.65, 1.0) != "" or GameState.coins != before + 25:
+			failures.append("Coin beacon duplicated after save reload")
 		_check_manual_transfer(scene, tick)
 	for frame in range(2600):
 		if scene.get("_phase") not in ["transfer", "approach"]:
@@ -242,6 +253,23 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 			var rock := scene.get("_rocks")[[22.0, 48.0, 76.0].find(goal)] as TextureRect
 			if rock.visible:
 				failures.append("Collected Moon sample remained visible")
+	if moon:
+		if scene.get("_eva_mission") != "flag":
+			failures.append("Lunar sample return did not automatically select flag task")
+		scene.set("_eva_x", 84.0)
+		action.pressed.emit()
+		scene.set("_eva_x", 0.0)
+		action.pressed.emit()
+		if scene.get("_eva_mission") != "repair":
+			failures.append("Flag return did not automatically select repair task")
+		scene.set("_eva_x", 52.0)
+		action.pressed.emit()
+		scene.set("_eva_x", 0.0)
+		action.pressed.emit()
+		if scene.get("_next_destination") != "mars" or GameState.destination_planet != "mars":
+			failures.append("Lunar completion did not schedule Mars")
+	elif screen == "mars_photo" and scene.get("_next_destination") != "europa":
+		failures.append("Mars completion did not schedule Europa")
 	if scene.get("_phase") != "complete":
 		failures.append("%s could not complete its mission and return" % screen)
 
