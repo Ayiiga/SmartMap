@@ -6,6 +6,7 @@ const Flight = preload("res://scripts/flight/photo_flight.gd")
 const SaveStore = preload("res://scripts/core/save_store.gd")
 const UI = preload("res://scripts/ui/space_ui.gd")
 const STICK = preload("res://scripts/flight/flight_stick.gd")
+const PICKUP_DISPLAY = preload("res://scripts/flight/flight_pickups.gd")
 const EVA_AVATAR = preload("res://assets/textures/eva-suit.webp")
 const EVA_ROVER = preload("res://assets/textures/eva-rover.webp")
 const LANDER_PHOTO = preload("res://assets/textures/lunar-lander.webp")
@@ -64,6 +65,10 @@ var _parked_lander: TextureRect
 var _plume: TextureRect
 var _marker: Label
 var _telemetry: Label
+var _pickup_display: Control
+var _next_destination: String = ""
+var _next_delay: float = 3.0
+var _transitioning: bool = false
 var _objective: Label
 var _notice: Label
 var _action: Button
@@ -228,6 +233,13 @@ func _make_hud() -> void:
 	hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hud)
+	_pickup_display = PICKUP_DISPLAY.new()
+	_pickup_display.anchor_left = 0.33
+	_pickup_display.anchor_right = 0.67
+	_pickup_display.anchor_top = 0.72
+	_pickup_display.anchor_bottom = 0.72
+	_pickup_display.offset_bottom = 80
+	hud.add_child(_pickup_display)
 	var panel: PanelContainer = UI.panel()
 	panel.position = Vector2(12, 12)
 	panel.custom_minimum_size = Vector2(210, 82)
@@ -379,7 +391,13 @@ func _top_button(hud: Control, title: String, y: float) -> Button:
 	return b
 
 func _process(delta: float) -> void:
-	if _paused or _phase == "complete":
+	if _paused:
+		return
+	if _phase == "complete":
+		if _next_destination != "":
+			_next_delay -= delta
+			if _next_delay <= 0.0:
+				_continue_campaign()
 		return
 	_timer += delta
 	_move_background()
@@ -407,6 +425,11 @@ func _process(delta: float) -> void:
 			_save()
 	elif _phase == "approach":
 		_progress = minf(100.0, _progress + delta * (6.0 + absf(_axis.y) * 1.5))
+		if _fuel > 0.0:
+			var reward: String = _pickup_display.call("advance", _target, _progress, _axis.x, delta)
+			if reward != "":
+				GameAudio.effect("scan")
+				_notify("Collected: " + reward)
 		_fuel = maxf(0.0, _fuel - delta * 0.14)
 		if _progress >= 100.0:
 			_running = _is_surface()
@@ -471,7 +494,7 @@ func _main_action() -> void:
 	elif _phase == "explore":
 		_interact()
 	else:
-		_to_menu()
+		_continue_campaign()
 	_refresh()
 
 func _secondary_action() -> void:
@@ -527,14 +550,28 @@ func _complete() -> void:
 	GameState.save_local()
 	GameState.progress_changed.emit()
 	GameAudio.effect("success")
-	_notify("Expedition complete! Coins, science and badge saved.")
+	_next_destination = GameState.prepare_campaign_next()
+	_next_delay = 3.0
+	_notify("Expedition complete! Next: " + _next_destination.capitalize() if _next_destination != "" else "All campaign destinations complete!")
 	var file_path: String = _checkpoint_path()
 	if FileAccess.file_exists(file_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file_path))
 
+func _continue_campaign() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	if _next_destination == "moon":
+		GameState.call_deferred("start_earth_launch")
+	elif _next_destination != "":
+		GameState.call_deferred("begin_photo_expedition", _next_destination)
+	else:
+		call_deferred("_to_menu")
+
 func _refresh() -> void:
 	if _telemetry == null:
 		return
+	_pickup_display.visible = _phase == "approach" and _running and not _paused
 	var walking: bool = _phase == "explore" and _is_surface() and _touchdown_display <= 0.0
 	var cockpit: bool = str(GameState.settings.get("camera_mode", "chase")) == "cockpit"
 	_vehicle.visible = _phase in ["launch", "landing"] or _touchdown_display > 0.0 or walking or (_phase != "complete" and not cockpit)
@@ -582,7 +619,7 @@ func _refresh() -> void:
 		_action.text = "COMPLETE MISSION" if goal == 0.0 else ("PLANT FLAG" if goal == 90.0 else ("COLLECT SAMPLE" if _is_surface() else "SCAN TARGET"))
 	elif _phase == "complete":
 		_objective.text = "%s EXPEDITION COMPLETE · BADGE EARNED" % title
-		_action.text = "MISSION MENU"
+		_action.text = "CONTINUE ▶" if _next_destination != "" else "MISSION MENU"
 
 func _notify(message: String) -> void:
 	_notice.text = message

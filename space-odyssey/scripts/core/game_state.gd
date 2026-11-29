@@ -35,6 +35,8 @@ const DEFAULT_SETTINGS: Dictionary = {
 var crew_slots: Dictionary = {"Flight Cadets": "nambe", "Rocket Pilots": "ayiiga", "Science Explorers": "zuuri"}
 var crew_confirmed: bool = false
 var coins: int = 250
+# Bounded, profile-scoped flight collectibles; IDs survive checkpoint rewinds.
+var flight_pickups: Dictionary = {}
 var completed_planets: Dictionary = {"moon": false, "mars": false}
 var landing_grades: Dictionary = {}
 var landing_attempts: Dictionary = {"moon": 0, "mars": 0}
@@ -180,6 +182,47 @@ func start_earth_launch() -> void:
 	has_started = true
 	save_local()
 	get_tree().change_scene_to_file(PHOTO_MISSION)
+
+# The campaign only advances after the actual expedition, not a landing alone.
+func next_campaign_destination() -> String:
+	if not moon_eva_complete or "Lunar Flag Explorer" not in badges or "Lunar Repair Specialist" not in badges:
+		return "moon"
+	for target: String in ["mars", "europa", "jupiter", "saturn", "titan", "neptune"]:
+		if planet_unlocked(target) and "Photo Explorer: " + target.capitalize() not in badges:
+			return target
+	return ""
+
+func prepare_campaign_next() -> String:
+	# Earn the required Mars hardware after all three Moon objectives rather
+	# than silently spending the player's coins.
+	if moon_eva_complete and "Lunar Flag Explorer" in badges and "Lunar Repair Specialist" in badges:
+		upgrades["engine"] = maxi(2, int(upgrades.get("engine", 1)))
+		upgrades["landing_gear"] = maxi(2, int(upgrades.get("landing_gear", 1)))
+	var target: String = next_campaign_destination()
+	if target == "moon":
+		destination_planet = "moon"
+		current_mission = "photo_fresh_launch"
+	elif target != "":
+		destination_planet = target
+		current_mission = "photo_expedition_" + target
+	save_local()
+	progress_changed.emit()
+	return target
+
+func claim_flight_pickup(target: String, index: int) -> bool:
+	if target not in ["moon", "mars", "europa", "jupiter", "saturn", "titan", "neptune"] or index < 0 or index > 3:
+		return false
+	var key: String = "%s:%d" % [target, index]
+	if flight_pickups.has(key):
+		return false
+	flight_pickups[key] = true
+	match index:
+		0, 2: coins += 25
+		1: supplies["fuel_cell"] = mini(20, int(supplies.get("fuel_cell", 0)) + 1)
+		3: science_points += 20
+	save_local()
+	progress_changed.emit()
+	return true
 
 func next_photo_destination() -> String:
 	# Preserve earned progress; do not skip required Moon/Mars milestones.
@@ -376,6 +419,7 @@ func save_local() -> bool:
 		"crew_slots": crew_slots,
 		"crew_confirmed": crew_confirmed,
 		"coins": coins,
+		"flight_pickups": flight_pickups,
 		"completed_planets": completed_planets,
 		"landing_grades": landing_grades,
 		"landing_attempts": landing_attempts,
@@ -420,9 +464,17 @@ func load_local() -> void:
 				crew_slots[role] = member_id
 	crew_confirmed = bool(data.get("crew_confirmed", false))
 	coins = maxi(0, int(data.get("coins", 250)))
+	flight_pickups = {}
+	var saved_pickups: Variant = data.get("flight_pickups", {})
+	if saved_pickups is Dictionary:
+		for target: String in ["moon", "mars", "europa", "jupiter", "saturn", "titan", "neptune"]:
+			for index: int in range(4):
+				var key: String = "%s:%d" % [target, index]
+				if bool(saved_pickups.get(key, false)):
+					flight_pickups[key] = true
 	var saved_completions: Variant = data.get("completed_planets", {})
 	if saved_completions is Dictionary:
-		for planet: String in ["moon", "mars"]:
+		for planet: String in ["moon", "mars", "europa", "jupiter", "saturn", "titan", "neptune"]:
 			completed_planets[planet] = bool(saved_completions.get(planet, false))
 	var grades_data: Variant = data.get("landing_grades", {})
 	if grades_data is Dictionary:
@@ -583,6 +635,7 @@ func erase_progress() -> void:
 	crew_slots = {"Flight Cadets": "nambe", "Rocket Pilots": "ayiiga", "Science Explorers": "zuuri"}
 	crew_confirmed = false
 	coins = 250
+	flight_pickups = {}
 	completed_planets = {"moon": false, "mars": false}
 	landing_grades = {}
 	landing_attempts = {"moon": 0, "mars": 0}

@@ -12,6 +12,7 @@ const LUNAR_PHOTO = preload("res://assets/textures/moon-surface.webp")
 const ROCKET_SPRITE = Flight.HEAVY_LIFT
 const DEEP_SPACE = preload("res://assets/textures/cislunar-starfield.webp")
 const COURSE_DISPLAY = preload("res://scripts/flight/photo_course.gd")
+const PICKUP_DISPLAY = preload("res://scripts/flight/flight_pickups.gd")
 const ROCKET_PLUME = preload("res://assets/textures/rocket-plume.webp")
 const MOON_DISC = preload("res://assets/textures/moon-disc.webp")
 const ORBITER = preload("res://assets/textures/orbital-craft.webp")
@@ -77,6 +78,10 @@ var _lander: TextureRect
 var _touchdown_dust: TextureRect
 var _transfer_plume: TextureRect
 var _course_display: Control
+var _pickup_display: Control
+var _next_destination: String = ""
+var _next_delay: float = 3.0
+var _transitioning: bool = false
 var _landing_plume: TextureRect
 var _rocks: Array[TextureRect] = []
 var _marker: Label
@@ -356,6 +361,13 @@ func _build_interface() -> void:
 	_course_display.size = Vector2(96.0, 96.0)
 	_course_display.hide()
 	_control_root.add_child(_course_display)
+	_pickup_display = PICKUP_DISPLAY.new()
+	_pickup_display.anchor_left = 0.33
+	_pickup_display.anchor_right = 0.67
+	_pickup_display.anchor_top = 0.72
+	_pickup_display.anchor_bottom = 0.72
+	_pickup_display.offset_bottom = 80
+	_control_root.add_child(_pickup_display)
 	var metrics: PanelContainer = UI.panel()
 	metrics.position = Vector2(14, 12)
 	metrics.custom_minimum_size = Vector2(230, 95)
@@ -552,7 +564,13 @@ func _change_zoom(amount: float) -> void:
 	_notice_message("Zoom: %d%%" % roundi(float(GameState.settings["camera_zoom"]) * 100.0))
 
 func _physics_process(delta: float) -> void:
-	if _paused or _phase == "complete":
+	if _paused:
+		return
+	if _phase == "complete":
+		if _next_destination != "":
+			_next_delay -= delta
+			if _next_delay <= 0.0:
+				_continue_campaign()
 		return
 	_timer += delta
 	_move_photo()
@@ -635,6 +653,11 @@ func _update_transfer(delta: float) -> void:
 	var all_burns_complete: bool = _course_burns >= BURN_GATES.size()
 	var next_gate: float = 100.0 if all_burns_complete else BURN_GATES[_course_burns]
 	_distance = minf(next_gate, _distance + delta * lerpf(7.0, 4.0, _course_error.length()))
+	if _fuel > 0.0:
+		var reward: String = _pickup_display.call("advance", "moon", _distance, _steer.x, delta)
+		if reward != "":
+			GameAudio.effect("scan")
+			_notice_message("Collected: " + reward)
 	_fuel = maxf(0.0, _fuel - delta * (0.035 + _course_error.length() * 0.08))
 	if _distance >= 35.0 and _parallax.texture != DEEP_SPACE:
 		_near_layer.texture = _parallax.texture
@@ -732,7 +755,7 @@ func _main_action() -> void:
 		"explore":
 			_perform_eva_action()
 		"complete":
-			_to_menu()
+			_continue_campaign()
 	_refresh_interface()
 
 func _secondary_action() -> void:
@@ -793,11 +816,8 @@ func _reward_field_task(badge: String, coin_reward: int, science_reward: int) ->
 		GameState.science_points += science_reward
 		GameState.save_local()
 		GameState.progress_changed.emit()
-	_phase = "complete"
-	_running = false
 	GameAudio.effect("success")
-	_notice_message("Mission successful: badge, coins and science recorded.")
-	_clear_checkpoint()
+	_advance_lunar_task()
 
 func _open_pause_page(page: String) -> void:
 	_pause_page = page
@@ -833,13 +853,46 @@ func _collect_or_return() -> void:
 		if not GameState.moon_eva_sample_collected:
 			GameState.collect_moon_sample()
 		if GameState.complete_moon_eva():
-			_phase = "complete"
-			_notice_message("Mission completed. Science and coins awarded.")
-			_clear_checkpoint()
+			_advance_lunar_task()
 	else:
 		_notice_message("Follow the sample markers and return to the lander.")
 	_refresh_interface()
 	_save_checkpoint()
+
+# Each completed field objective selects the next one without returning to menus.
+func _advance_lunar_task() -> void:
+	_rover_velocity = 0.0
+	_reset_flight_input()
+	if not GameState.moon_eva_complete:
+		_eva_mission = "samples"
+		_notice_message("Next task: collect lunar samples and return.")
+	elif "Lunar Flag Explorer" not in GameState.badges:
+		_eva_mission = "flag"
+		_notice_message("Samples secured! Next task: raise the Ghana flag.")
+	elif "Lunar Repair Specialist" not in GameState.badges:
+		_eva_mission = "repair"
+		if not _comm_repaired and int(GameState.supplies.get("repair_kit", 0)) == 0:
+			GameState.supplies["repair_kit"] = 1
+			GameState.save_local()
+		_notice_message("Flag secured! Next task: repair the antenna.")
+	else:
+		_phase = "complete"
+		_running = false
+		_next_destination = GameState.prepare_campaign_next()
+		_next_delay = 3.0
+		_notice_message("Lunar campaign complete! Next: " + _next_destination.capitalize() if _next_destination != "" else "Campaign complete!")
+		_clear_checkpoint()
+	_refresh_interface()
+	_save_checkpoint()
+
+func _continue_campaign() -> void:
+	if _transitioning:
+		return
+	_transitioning = true
+	if _next_destination != "" and _next_destination != "moon":
+		GameState.call_deferred("begin_photo_expedition", _next_destination)
+	else:
+		call_deferred("_to_menu")
 
 func _finish_sample() -> void:
 	if _sampling_index < 0:
@@ -864,6 +917,7 @@ func _refresh_interface() -> void:
 	_transfer_plume.visible = _phase == "transfer" and _burn_flash > 0.0 and _running and _photo_ship.visible and not _paused
 	_landing_plume.visible = _phase == "landing" and _running and not _paused and _fuel > 0.0
 	_update_eva_art()
+	_pickup_display.visible = _phase == "transfer" and _running and not _paused
 	_course_display.visible = _phase == "transfer" and not _paused and _course_burns < BURN_GATES.size()
 	if _course_display.visible:
 		_course_display.call("update_course", _course_error, _course_error.length() <= ALIGNMENT)
@@ -875,7 +929,7 @@ func _refresh_interface() -> void:
 			_action.text = "PAUSE FLIGHT" if _running else ("IGNITE ▶" if _altitude < 1.0 else "RESUME FLIGHT ▶")
 			_secondary.text = "THRUST +"
 		"transfer":
-			_hud.text = "MOON TRANSFER\nRANGE %d%%\nBURNS %d/%d\nFUEL %d%%" % [int(_distance), _course_burns, BURN_GATES.size(), int(_fuel)]
+			_hud.text = "MOON TRANSFER\nRANGE %d%%\nBURNS %d/%d\nFUEL %d%%\nCOINS %d" % [int(_distance), _course_burns, BURN_GATES.size(), int(_fuel), GameState.coins]
 			var window_open: bool = _course_burns < BURN_GATES.size() and _distance >= BURN_GATES[_course_burns] - 8.0
 			_objective.text = "COAST TO THE MOON" if not window_open else ("BURN WINDOW · COURSE ALIGNED" if _course_error.length() <= ALIGNMENT else "BURN WINDOW · CENTER THE CUE")
 			_action.text = "PAUSE FLIGHT" if _running else "RESUME TRANSFER ▶"
@@ -908,8 +962,8 @@ func _refresh_interface() -> void:
 			_secondary.text = "EXIT ROVER" if _rover else "ENTER ROVER"
 		"complete":
 			_hud.text = "MISSION COMPLETE ✓\nCOINS %d · SCIENCE %d" % [GameState.coins, GameState.science_points]
-			_objective.text = "Earth → Moon → Samples · achievement recorded"
-			_action.text = "MISSION CONTROL ▶"
+			_objective.text = "NEXT: " + _next_destination.to_upper() if _next_destination != "" else "CAMPAIGN COMPLETE"
+			_action.text = "CONTINUE ▶" if _next_destination != "" else "MISSION CONTROL ▶"
 			_secondary.text = "MAIN MENU"
 	_camera_button.text = "CAM: %s" % str(GameState.settings.get("camera_mode", "chase")).to_upper()
 	_zoom_in_button.disabled = float(GameState.settings.get("camera_zoom", 1.0)) >= 1.69
