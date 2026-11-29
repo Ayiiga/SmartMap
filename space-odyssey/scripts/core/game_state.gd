@@ -199,7 +199,10 @@ func prepare_campaign_next() -> String:
 		upgrades["engine"] = maxi(2, int(upgrades.get("engine", 1)))
 		upgrades["landing_gear"] = maxi(2, int(upgrades.get("landing_gear", 1)))
 	var target: String = next_campaign_destination()
-	if target != "" and target != "moon":
+	if target == "moon":
+		destination_planet = "moon"
+		current_mission = "photo_fresh_launch"
+	elif target != "":
 		destination_planet = target
 		current_mission = "photo_expedition_" + target
 	save_local()
