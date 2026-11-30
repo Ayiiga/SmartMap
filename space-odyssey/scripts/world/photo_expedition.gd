@@ -3,6 +3,10 @@ extends Control
 ## scan alignment, repairs, saves, virtual rewards, and real NASA image layers.
 ## Jupiter / Saturn / Neptune are orbital flybys, NOT landable surfaces.
 const Flight = preload("res://scripts/flight/photo_flight.gd")
+const LaunchStack = preload("res://scripts/flight/launch_stack.gd")
+const MissionFlag = preload("res://scripts/world/mission_flag.gd")
+const MissionRange = preload("res://scripts/flight/mission_range.gd")
+const MissionRadio = preload("res://scripts/flight/mission_radio.gd")
 const SaveStore = preload("res://scripts/core/save_store.gd")
 const Catalog = preload("res://scripts/core/expedition_catalog.gd")
 const Reveal = preload("res://scripts/ui/discovery_reveal.gd")
@@ -15,6 +19,7 @@ const LANDER_PHOTO = preload("res://assets/textures/lunar-lander.webp")
 const ROCKET = Flight.HEAVY_LIFT
 const PLUME = preload("res://assets/textures/rocket-plume.webp")
 const ORBITER = preload("res://assets/textures/orbital-craft.webp")
+const DEEP_SPACE = preload("res://assets/textures/cislunar-starfield.webp")
 const PHOTO_PATHS: Dictionary = {
 	"mars": "res://assets/textures/nasa-mars-jezero.jpg",
 	"europa": "res://assets/textures/nasa-europa-galileo.jpg",
@@ -31,6 +36,7 @@ const SURFACE_PATHS: Dictionary = {
 	"titan": "res://assets/textures/titan-surface.webp",
 	"ceres": "res://assets/textures/ceres-occator.webp",
 }
+const JUPITER_CLOSEUP := "res://assets/textures/nasa-jupiter-juno-closeup.jpg"
 const SCAN_MARKERS: Array[float] = [20.0, 51.0, 82.0]
 const DESTINATIONS: Array[String] = Catalog.DESTINATIONS
 var _target: String = "mars"
@@ -51,6 +57,11 @@ var _hull: float = 100.0
 var _progress: float = 0.0
 var _launch_altitude: float = 0.0
 var _launch_speed: float = 0.0
+var _launch_stack := LaunchStack.new()
+var _mission_flag := MissionFlag.new()
+var _radio := MissionRadio.new()
+var _separated_at: float = -10.0
+var _orbit_traveled: float = 0.0
 var _ascent_stage: int = -1
 var _touchdown_display: float = 0.0
 var _altitude: float = 145.0
@@ -65,6 +76,7 @@ var _focus: String = "scan"
 var _scene_texture: Texture2D
 var _photo: TextureRect
 var _near: TextureRect
+var _planet_view: TextureRect
 var _vehicle: TextureRect
 var _parked_lander: TextureRect
 var _plume: TextureRect
@@ -110,6 +122,7 @@ func _ready() -> void:
 	GameState.current_mission = "photo_expedition_" + _target
 	GameState.active_session = true
 	GameState.has_started = true
+	add_child(_radio)
 	_make_photo()
 	_make_hud()
 	_restore()
@@ -142,6 +155,16 @@ func _make_photo() -> void:
 	_near.modulate = Color(1, 1, 1, 0.11)
 	_near.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_near)
+	_planet_view = TextureRect.new()
+	_planet_view.texture = load(JUPITER_CLOSEUP) as Texture2D if _target == "jupiter" else _scene_texture
+	_planet_view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_planet_view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_planet_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var space_blend := CanvasItemMaterial.new()
+	space_blend.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	_planet_view.material = space_blend
+	_planet_view.hide()
+	add_child(_planet_view)
 	_plume = TextureRect.new()
 	_plume.texture = PLUME
 	_plume.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -154,11 +177,13 @@ func _make_photo() -> void:
 	_parked_lander.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_parked_lander.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_parked_lander)
+	add_child(_mission_flag)
 	_vehicle = TextureRect.new()
 	_vehicle.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_vehicle.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_vehicle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_vehicle)
+	add_child(_launch_stack)
 	_specimen = TextureRect.new()
 	_specimen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_specimen.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -182,7 +207,7 @@ func _apply_camera() -> void:
 	_photo.size = v * maxf(1.08, 1.26 * zoom * factor)
 	_near.size = v * maxf(1.10, 1.34 * zoom * factor)
 	_vehicle.size = Vector2(v.y * (0.54 if _phase == "launch" else 0.44), v.y * (0.60 if _phase == "launch" else 0.34)) * zoom
-	_plume.size = Vector2(v.y * 0.15, v.y * 0.34) * zoom
+	_plume.size = Vector2(v.y * 0.085, v.y * 0.15) * zoom
 	_parked_lander.size = Vector2(v.y * 0.36, v.y * 0.32) * zoom
 	_move_background()
 
@@ -196,18 +221,32 @@ func _move_background() -> void:
 	_photo.position = (v - _photo.size) * 0.5 + drift
 	var near_shift := Vector2(drift.x * 1.1, drift.y * 2.3)
 	_near.position = (v - _near.size) * 0.5 + near_shift
+	if _planet_view.visible:
+		var phase_progress: float = 1.0 if _phase != "approach" else clampf((_progress - 25.0) / 75.0, 0.0, 1.0)
+		var photo_height: float = v.y * lerpf(0.28, 0.94, phase_progress)
+		_planet_view.size = Vector2(v.x * 0.56, photo_height)
+		_planet_view.position = Vector2(v.x * (0.73 - _position * 0.0006), v.y * 0.52) - _planet_view.size * 0.5 + drift
+
 	if _phase == "explore" and _is_surface() and _touchdown_display <= 0.0:
 		var motion: float = sin(_timer * 13.0) * absf(Flight.movement(_axis)) * (1.0 if _rover else 3.0)
 		_vehicle.position = Vector2(v.x * 0.52, v.y * 0.79 + motion) - Vector2(_vehicle.size.x * 0.5, _vehicle.size.y)
 	else:
 		var progress: float = 1.0 - clampf(_altitude / 145.0, 0.0, 1.0)
-		var height: float = lerpf(0.30, 0.64, progress) if _phase == "landing" or _touchdown_display > 0.0 else lerpf(0.54, 0.29, _progress / 100.0)
+		var height: float = lerpf(0.30, 0.64, progress) if _phase == "landing" or _touchdown_display > 0.0 else 0.49
 		if _phase == "launch":
 			height = lerpf(0.65, 0.26, pow(clampf(_launch_altitude / 120000.0, 0.0, 1.0), 0.4))
 		var horizontal: float = _offset * 2.0 if _phase == "landing" or _touchdown_display > 0.0 else _axis.x * 28.0
 		_vehicle.position = Vector2(v.x * 0.49 + horizontal, v.y * height) - _vehicle.size * 0.5
+	_vehicle.pivot_offset = _vehicle.size * 0.5
+	_vehicle.rotation = _axis.x * 0.12 if _phase == "launch" else 0.0
+	_launch_stack.update_view(_vehicle, _ascent_stage, _timer - _separated_at, _running and not _paused, 0.9, _timer)
+	_mission_flag.place(v, 90.0, _position, float(GameState.settings.get("camera_zoom", 1.0)))
 	_parked_lander.position = Vector2(v.x * (0.33 - _position * 0.012), v.y * 0.63) - _parked_lander.size * 0.5
-	_plume.position = _vehicle.position + Vector2((_vehicle.size.x - _plume.size.x) * 0.5, _vehicle.size.y - 4.0)
+	var nozzle := Vector2(0.50, 0.77) if _phase == "landing" else Vector2(0.71, 0.55)
+	_plume.position = _vehicle.position + _vehicle.size * nozzle - Vector2(_plume.size.x * 0.5, 0)
+	_plume.pivot_offset = Vector2(_plume.size.x * 0.5, 0)
+	_plume.rotation = 0.0 if _phase == "landing" else -1.04
+	_plume.modulate = Color("acd6ff")
 	_plume.scale.y = 0.9 + sin(_timer * 36.0) * 0.08
 	var aim: float = clampf((_goal() - _position) * v.x * 0.012, -v.x * 0.27, v.x * 0.27) if _phase == "explore" else 0.0
 	_marker.position = Vector2(v.x * 0.5 + aim - 150.0, v.y * (0.67 if _phase == "landing" else 0.42))
@@ -216,17 +255,21 @@ func _move_background() -> void:
 	_specimen.position = Vector2(v.x * 0.52 + aim, v.y * 0.79) - _specimen.size * 0.5
 
 func _update_backdrop() -> void:
+	var planet_visible: bool = not _is_surface() and _target != "kuiper" and (_phase in ["explore", "complete"] or (_phase == "approach" and _progress >= 30.0))
+	_planet_view.visible = planet_visible
 	if _phase == "launch":
 		_update_ascent()
 		return
 	var background: Texture2D = Flight.ORBIT if _phase == "approach" and _progress < 30.0 else _scene_texture
+	if planet_visible:
+		background = _scene_texture if _target == "jupiter" and _progress < 50.0 else DEEP_SPACE
 	if _is_surface() and _phase in ["landing", "explore", "complete"]:
 		background = load(str(SURFACE_PATHS[_target])) as Texture2D
 	if _photo.texture != background:
 		_near.texture = _photo.texture
 		_near.modulate.a = 0.65
 		_photo.texture = background
-	_photo.modulate = Color.WHITE
+	_photo.modulate = Color("414658") if planet_visible else Color.WHITE
 
 func _update_ascent() -> void:
 	var stage: int = Flight.ascent_stage(_launch_altitude)
@@ -237,9 +280,12 @@ func _update_ascent() -> void:
 	_ascent_stage = stage
 	_photo.texture = Flight.ascent_texture(stage)
 	_photo.modulate = Color.WHITE
-	if stage > 0:
+	if _running and stage > 0:
+		if stage >= 2:
+			_separated_at = _timer
 		_notify(Flight.STAGES[stage])
 		GameAudio.effect("stage")
+		_radio.announce("ascent_%d" % stage)
 
 func _goal() -> float:
 	var next: int = Flight.waypoint(SCAN_MARKERS, _checks, _position)
@@ -265,6 +311,7 @@ func _make_hud() -> void:
 	_objective = UI.label("", 16, UI.FG)
 	_objective.anchor_left = 0.25
 	_objective.anchor_right = 0.78
+	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_objective.offset_top = 15
 	_objective.offset_bottom = 60
 	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -272,6 +319,7 @@ func _make_hud() -> void:
 	_notice = UI.label("", 15, Color("ffdf83"))
 	_notice.anchor_left = 0.25
 	_notice.anchor_right = 0.78
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_notice.offset_top = 62
 	_notice.offset_bottom = 104
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -442,17 +490,23 @@ func _process(delta: float) -> void:
 		return
 	if _phase == "launch":
 		_launch_speed = minf(1850.0, _launch_speed + delta * (81.0 - absf(_axis.x) * 12.0))
-		_launch_altitude += _launch_speed * delta * 6.0
+		_launch_altitude = minf(MissionRange.ORBIT_ENTRY_M, _launch_altitude + _launch_speed * delta * 6.0)
 		_fuel = maxf(0.0, _fuel - delta * 0.28)
 		_update_ascent()
-		if _launch_altitude >= 120000.0:
+		if _launch_altitude >= MissionRange.ORBIT_ENTRY_M:
 			_phase = "approach"
 			_notify("Earth orbit reached. Departing for %s." % _target.capitalize())
+			_radio.announce("earth_orbit")
 			_update_backdrop()
 			_apply_camera()
 			_save()
 	elif _phase == "approach":
-		_progress = minf(100.0, _progress + delta * (6.0 + absf(_axis.y) * 1.5))
+		var previous: float = _progress
+		_progress = minf(100.0, _progress + delta * (3.6 + absf(_axis.y) * 1.5))
+		for mark: int in [25, 50, 75]:
+			if previous < mark and _progress >= mark:
+				_notify("Mission Control · %s" % MissionRange.route(_target, mark).replace("\n", " · "))
+				_radio.announce("%s_%d" % [_target, mark])
 		if _fuel > 0.0:
 			var reward: String = _pickup_display.call("advance", _target, _progress, _axis.x, delta)
 			if reward != "":
@@ -463,11 +517,12 @@ func _process(delta: float) -> void:
 			_running = _is_surface()
 			_gear = _running and bool(GameState.settings.get("assisted_controls", true))
 			_phase = "landing" if _is_surface() else "explore"
-			_notify("Approach complete. Descending." if _is_surface() else "Orbit established. Locate three scan targets.")
+			_notify("Approach complete. Descending." if _is_surface() else "Flyby started. Collect beacons and scan three targets.")
+			_radio.announce("descent" if _is_surface() else "flyby")
 			_update_backdrop()
 			_apply_camera()
 			_save()
-		elif _progress >= 30.0 and _photo.texture == Flight.ORBIT:
+		elif (previous < 30.0 and _progress >= 30.0) or (_target == "jupiter" and previous < 50.0 and _progress >= 50.0):
 			_update_backdrop()
 	elif _phase == "landing":
 		var assisted: bool = bool(GameState.settings.get("assisted_controls", true))
@@ -486,6 +541,7 @@ func _process(delta: float) -> void:
 				if _target == "mars":
 					GameState.award_landing("mars", _grade, true)
 				_notify("Touchdown on %s. Collect samples and return." % _target.capitalize())
+				_radio.announce("touchdown")
 				_save()
 			else:
 				GameAudio.effect("impact")
@@ -498,12 +554,15 @@ func _process(delta: float) -> void:
 				_notify("Unsafe landing. Free retry; use a repair kit to restore hull.")
 	elif _phase == "explore":
 		var speed: float = 21.0 if _rover and _is_surface() else 11.0
+		var previous: float = _position
 		_position = clampf(_position + Flight.movement(_axis) * speed * delta, 0.0, 100.0)
-	if _phase == "explore" and not _is_surface():
-		var reward: String = _pickup_display.call("advance", _target, _position, _axis.x, delta, true)
-		if not reward.is_empty():
-			GameAudio.effect("scan")
-			_notify("Collected: " + reward)
+		if not _is_surface():
+			_orbit_traveled += absf(_position - previous)
+			var reward: String = _pickup_display.call("advance", _target, _position, _axis.x, delta, true)
+			if not reward.is_empty():
+				GameAudio.effect("scan")
+				_notify("Collected: " + reward)
+				_save()
 	if _running and _fuel <= 0.0:
 		_running = false
 		GameAudio.effect("warning")
@@ -525,6 +584,10 @@ func _main_action() -> void:
 		_running = not _running
 		if _running:
 			GameAudio.effect("launch")
+			if _phase == "launch" and _launch_altitude < 1.0:
+				_radio.announce("liftoff")
+		else:
+			_radio.stop()
 	elif _phase == "explore":
 		_interact()
 	else:
@@ -559,6 +622,8 @@ func _interact() -> void:
 	elif _target == "mars" and not _flag_planted and absf(_position - 90.0) <= 8.0:
 		_flag_planted = true
 		_notify("Ghana mission flag planted at the designated Mars marker.")
+		GameAudio.effect("success")
+		_radio.announce("flag")
 	elif _count_checks() == 3 and _position <= 9.0 and (_target != "mars" or _flag_planted):
 		_complete()
 	else:
@@ -569,6 +634,8 @@ func _finish_discovery() -> void:
 	var index: int = _sample_index
 	_sample_index = -1
 	_checks[index] = true
+	if not _is_surface():
+		_radio.announce("scan_%d" % _count_checks())
 	GameAudio.effect("scan")
 	if GameState.record_discovery(_target, index):
 		_attempt_discoveries += 1
@@ -629,13 +696,25 @@ func _refresh() -> void:
 			_vehicle.texture = ROCKET
 		else:
 			_vehicle.texture = LANDER_PHOTO if _phase == "landing" or _touchdown_display > 0.0 else ORBITER
-	_plume.visible = _phase == "launch" and _running and not _paused
+	_launch_stack.visible = _phase == "launch"
+	_vehicle.self_modulate.a = 0.0 if _phase == "launch" else 1.0
+	_launch_stack.powered = _running and not _paused and _fuel > 0.0
+	_launch_stack.queue_redraw()
+	_mission_flag.visible = walking and _flag_planted
+	_plume.visible = _phase in ["approach", "landing"] and _running and not _paused and _vehicle.visible and _fuel > 0.0
 	_parked_lander.visible = walking
 	_marker.visible = _phase == "landing" or (_phase == "explore" and _touchdown_display <= 0.0)
 	_action.disabled = _touchdown_display > 0.0 or _sample_timer > 0.0
 	var title: String = Catalog.title(_target).to_upper()
-	var flight: String = "EXPEDITION" if _is_surface() else "ORBITAL FLYBY"
+	var flight: String = "EXPEDITION" if _is_surface() else "FLYBY"
 	_telemetry.text = "%s · %s\nFUEL %d%%  HULL %d%%\nCOINS %d" % [title, flight, int(_fuel), int(_hull), GameState.coins]
+	match _phase:
+		"launch": _telemetry.text += "\n" + MissionRange.ascent(_launch_altitude)
+		"approach": _telemetry.text += "\n" + MissionRange.route(_target, _progress)
+		"landing": _telemetry.text += "\n" + MissionRange.local_range(_altitude, 145)
+		"explore":
+			if not _is_surface():
+				_telemetry.text += "\n" + MissionRange.flyby(_target, _orbit_traveled, _position, _goal())
 	if _phase in ["approach", "explore", "complete"]:
 		_telemetry.text += "\n" + GameState.flight_tally(_target, 4 if _is_surface() else 6)
 	if bool(GameState.settings.get("debug_overlay", false)):
@@ -645,12 +724,12 @@ func _refresh() -> void:
 	_secondary.visible = _phase == "landing" or walking
 	_secondary.disabled = _phase == "landing" and _gear
 	if _phase == "launch":
-		_objective.text = "%s · ALT %d m" % [Flight.STAGES[clampi(_ascent_stage, 0, 3)], int(_launch_altitude)]
+		_objective.text = Flight.STAGES[clampi(_ascent_stage, 0, 3)]
 		if _launch_altitude <= 0.0 and not _running:
 			_objective.text = "%s BRIEFING · %s" % [title, "LAND AND SAMPLE" if _is_surface() else "FLY BY AND SCAN"]
 		_action.text = "PAUSE FLIGHT" if _running else ("IGNITE ▶" if _launch_altitude < 1.0 else "RESUME FLIGHT ▶")
 	elif _phase == "approach":
-		_objective.text = "IN TRANSIT TO %s · %d%%" % [title, int(_progress)]
+		_objective.text = "IN TRANSIT TO %s · ROUTE ESTIMATE" % title
 		_action.text = "PAUSE FLIGHT" if _running else "RESUME TRANSFER"
 	elif _phase == "landing":
 		_objective.text = "LAND %d m · %.1f m/s · X %d m" % [int(_altitude), _descent, int(_offset)]
@@ -663,7 +742,7 @@ func _refresh() -> void:
 		var index: int = SCAN_MARKERS.find(goal)
 		var specimen: Array = Catalog.discovery(_target, index) if index >= 0 else []
 		var caption: String = str(specimen[0]).to_upper() if index >= 0 else ""
-		_specimen.visible = index >= 0 and _touchdown_display <= 0.0
+		_specimen.visible = _is_surface() and index >= 0 and _touchdown_display <= 0.0
 		if _specimen.visible and _specimen.get_meta("index", -1) != index:
 			_specimen.texture = Catalog.texture(_target, index)
 			_specimen.set_meta("index", index)
@@ -671,7 +750,8 @@ func _refresh() -> void:
 			caption = "LANDER" if _is_surface() else "RETURN POINT"
 		elif goal == 90.0:
 			caption = "FLAG SITE"
-		_marker.text = Flight.marker_text(caption, goal, _position, 8.0 if goal == 90.0 else 9.0)
+		_marker.text = Flight.marker_text(caption, goal, _position, 8.0 if goal == 90.0 else 9.0) if _is_surface() else MissionRange.orbit_marker(_target, caption, goal, _position)
+		_marker.visible = _is_surface()
 		_objective.text = "TOUCHDOWN CONFIRMED" if _touchdown_display > 0.0 else "%s · SCIENCE %d/3" % [_marker.text, _count_checks()]
 		_secondary.text = "WALK" if _rover else "ROVER"
 		_action.text = "COMPLETE MISSION" if goal == 0.0 else ("PLANT FLAG" if goal == 90.0 else str(specimen[1]))
@@ -705,6 +785,8 @@ func _zoom(amount: float) -> void:
 
 func _toggle_pause() -> void:
 	_paused = not _paused
+	if _paused:
+		_radio.stop()
 	_reset_flight_input()
 	_flush_camera_settings()
 	_overlay.visible = _paused
@@ -765,7 +847,7 @@ func _save() -> void:
 		"launch_altitude": _launch_altitude, "launch_speed": _launch_speed,
 		"hull": _hull, "progress": _progress, "altitude": _altitude,
 		"descent": _descent, "offset": _offset, "position": _position,
-		"checks": _checks.duplicate(), "gear": _gear, "rover": _rover,
+		"checks": _checks.duplicate(), "orbit_traveled": _orbit_traveled, "gear": _gear, "rover": _rover,
 		"flag": _flag_planted, "repaired": _repaired,
 		"grade": _grade, "new_discoveries": _attempt_discoveries, "run_id": _run_id,
 	}
@@ -795,6 +877,7 @@ func _restore() -> void:
 	_descent = clampf(float(data.get("descent", 5.5)), 0.4, 14.0)
 	_offset = clampf(float(data.get("offset", 8.0)), -40.0, 40.0)
 	_position = clampf(float(data.get("position", 0.0)), 0.0, 100.0)
+	_orbit_traveled = maxf(0.0, float(data.get("orbit_traveled", _position if not _is_surface() else 0.0)))
 	_gear = bool(data.get("gear", false)) or (_phase == "landing" and bool(GameState.settings.get("assisted_controls", true)))
 	_rover = bool(data.get("rover", false))
 	_flag_planted = bool(data.get("flag", false))

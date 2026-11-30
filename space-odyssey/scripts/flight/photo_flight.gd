@@ -5,7 +5,7 @@ const LAUNCHPAD = preload("res://assets/textures/earth-launchpad.webp")
 const CLOUDS = preload("res://assets/textures/earth-cloud-deck.webp")
 const ORBIT = preload("res://assets/textures/earth-orbit.webp")
 const STRATOSPHERE = preload("res://assets/textures/earth-stratosphere.webp")
-const STAGES: Array[String] = ["LIFTOFF", "CLOUD DECK", "UPPER ATMOSPHERE", "EDGE OF SPACE"]
+const STAGES: Array[String] = ["LIFTOFF", "CLOUD DECK", "BOOSTER SEPARATION", "CORE STAGE SEPARATION"]
 
 static func ascent_stage(altitude: float) -> int:
 	if altitude < 4500.0:
