@@ -18,33 +18,32 @@ func _ready() -> void:
 	hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hero.add_theme_constant_override("separation", 15)
 	page.add_child(hero)
-	var brand: HBoxContainer = HBoxContainer.new()
-	brand.add_theme_constant_override("separation", 14)
-	hero.add_child(brand)
-	var icon: TextureRect = TextureRect.new()
-	icon.texture = preload("res://assets/textures/gigaorbit-icon.webp")
-	icon.custom_minimum_size = Vector2(80, 80)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	brand.add_child(icon)
-	var words: VBoxContainer = VBoxContainer.new()
-	brand.add_child(words)
-	words.add_child(UI.label("GigaOrbit", 50, UI.FG))
-	words.add_child(UI.label("BEYOND EARTH · LAUNCH. EXPLORE. DISCOVER.", 17, Color("6ce1ff")))
+	var wordmark := TextureRect.new()
+	wordmark.name = "GigaOrbitWordmark"
+	wordmark.texture = preload("res://assets/textures/gigaorbit-wordmark.webp")
+	wordmark.custom_minimum_size = Vector2(0, 102)
+	wordmark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wordmark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	hero.add_child(wordmark)
+	hero.add_child(UI.label("BEYOND EARTH", 18, UI.ACCENT))
 	var blank: Control = Control.new()
 	blank.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hero.add_child(blank)
 	hero.add_child(UI.label("YOUR NEXT ADVENTURE", 17, UI.ACCENT))
-	hero.add_child(UI.label("From Earth to the Moon — then explore Mars.", 26, UI.FG))
-	hero.add_child(UI.label("Launch a rocket, land safely, collect lunar samples and earn coins to upgrade your spacecraft.", 18, UI.MUTED))
+	hero.add_child(UI.label("Your next expedition: %s" % _next_expedition(), 26, UI.FG))
+	hero.add_child(UI.label("Discover specimens, improve your flight records and resume any time offline.", 18, UI.MUTED))
 	var actions: HBoxContainer = HBoxContainer.new()
 	actions.add_theme_constant_override("separation", 14)
 	hero.add_child(actions)
-	var launch: Button = UI.button("▶  LAUNCH FROM EARTH", true)
+	var has_save: bool = GameState.has_started
+	var launch: Button = UI.button("EXPEDITION LOG" if has_save else "▶  LAUNCH FROM EARTH", not has_save)
 	launch.custom_minimum_size = Vector2(255, 66)
 	actions.add_child(launch)
-	launch.pressed.connect(GameState.start_earth_launch)
-	var resume: Button = UI.button("CONTINUE")
+	if has_save:
+		launch.pressed.connect(_open.bind("expedition_log"))
+	else:
+		launch.pressed.connect(GameState.start_earth_launch)
+	var resume: Button = UI.button("RESUME FLIGHT" if GameState.current_mission != "expedition_log" else "OPEN LOG", has_save)
 	resume.custom_minimum_size = Vector2(185, 66)
 	resume.disabled = not GameState.can_continue()
 	actions.add_child(resume)
@@ -73,6 +72,10 @@ func _ready() -> void:
 	_add(nav, "SETTINGS", func() -> void: _open("settings_screen"))
 	_add(nav, "EARTH TRAINING (OPTIONAL)", func() -> void: GameState.new_game())
 	nav.add_child(UI.label("🌕 Moon after Earth orbit\n🔴 Mars after Moon + upgrades\n🪐 Europa, Titan and outer planets", 14, UI.MUTED))
+
+func _next_expedition() -> String:
+	var target: String = GameState.next_campaign_destination()
+	return "Replay a favorite" if target.is_empty() else GameState.Expedition.title(target)
 
 func _add(parent: VBoxContainer, caption: String, callback: Callable) -> void:
 	var button: Button = UI.button(caption)

@@ -16,7 +16,7 @@ func _run() -> void:
 	GameState.upgrades["landing_gear"] = 2
 	GameState.moon_eva_sample_collected = false
 	GameState.moon_eva_complete = false
-	for name: String in ["main_menu", "crew_screen", "missions_screen", "workshop_screen", "rewards_screen", "settings_screen"]:
+	for name: String in ["main_menu", "crew_screen", "missions_screen", "workshop_screen", "rewards_screen", "settings_screen", "expedition_log"]:
 		await _probe("res://scenes/ui/%s.tscn" % name, name)
 	await _probe("res://scenes/world/launch_world.tscn", "launch_world")
 	GameState.destination_planet = "moon"
@@ -32,13 +32,19 @@ func _run() -> void:
 	GameState.destination_planet = "mars"
 	await _probe("res://scenes/world/photo_expedition.tscn", "mars_photo")
 	GameState.completed_planets["mars"] = true
-	for body: String in ["europa", "jupiter", "saturn", "titan", "neptune"]:
+	for body: String in ["europa", "jupiter", "saturn", "titan", "neptune", "ceres", "kuiper"]:
 		GameState.destination_planet = body
 		await _probe("res://scenes/world/photo_expedition.tscn", body + "_photo")
+	GameState.load_local()
+	if GameState.discoveries.size() != 27 or int(GameState.expedition_records.get("ceres", {}).get("flights", 0)) != 1:
+		failures.append("Offline discoveries and expedition records did not survive reload")
+	if GameState.current_mission != "expedition_log":
+		failures.append("The completed outer-system campaign did not save its replay destination")
+	await _probe("res://scenes/ui/expedition_log.tscn", "expedition_log")
 	for failure: String in failures:
 		push_error(failure)
 	if failures.is_empty():
-		print("PASS: Main menu, crew, flight joystick, Moon/Mars landers and playable photo-based Earth-to-Moon flight/EVA")
+		print("PASS: Main menu, crew, touch controls, all nine photo expeditions, orbital pickups and offline discovery records")
 		get_tree().quit(0)
 	else:
 		get_tree().quit(1)
@@ -66,6 +72,8 @@ func _probe(path: String, screen: String) -> void:
 		"missions_screen":
 			_expect_button(node, "FLY TO THE MOON", screen)
 			_expect_button(node, "FLY TO MARS", screen)
+		"expedition_log":
+			_expect_button(node, "BACK TO MISSION CONTROL", screen)
 		"crew_screen":
 			_expect_button(node, "CONFIRM 3 CREW", screen)
 			_expect_button(node, "NAMBE", screen, false)
@@ -110,7 +118,7 @@ func _probe(path: String, screen: String) -> void:
 				node.call("_interact")
 				if not GameState.moon_eva_complete:
 					failures.append("Moon EVA sample return did not award completion")
-		"photo_mission", "mars_photo", "europa_photo", "titan_photo", "jupiter_photo", "saturn_photo", "neptune_photo":
+		"photo_mission", "mars_photo", "europa_photo", "titan_photo", "jupiter_photo", "saturn_photo", "neptune_photo", "ceres_photo", "kuiper_photo":
 			await _flight_and_surface(node, screen)
 		"planet_landing":
 			_expect_button(node, "BRAKE", screen)
@@ -138,7 +146,7 @@ func _probe(path: String, screen: String) -> void:
 
 func _flight_and_surface(scene: Node, screen: String) -> void:
 	var moon: bool = screen == "photo_mission"
-	var surface: bool = screen not in ["jupiter_photo", "saturn_photo", "neptune_photo"]
+	var surface: bool = screen not in ["jupiter_photo", "saturn_photo", "neptune_photo", "kuiper_photo"]
 	var tick: String = "_physics_process" if moon else "_process"
 	var axis_key: String = "_steer" if moon else "_axis"
 	var range_key: String = "_eva_x" if moon else "_position"
@@ -206,6 +214,14 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 	if scene.get("_phase") != "explore":
 		failures.append("%s did not reach its surface or orbit objective" % screen)
 		return
+	if screen == "jupiter_photo":
+		scene.set("_position", 35.0)
+		scene.set(axis_key, Vector2(0.65, 0.0))
+		var previous_wallet: int = GameState.coins
+		scene.call(tick, 0.25)
+		if GameState.coins != previous_wallet + 25 or not GameState.pickup_logged("jupiter", 4):
+			failures.append("Orbital coin beacon did not update the flight tally")
+		scene.set(axis_key, Vector2.ZERO)
 	var rover := scene.get("_secondary") as Button
 	if surface:
 		rover.pressed.emit()
@@ -247,6 +263,9 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 			failures.append("%s waypoint %d was unreachable" % [screen, goal])
 			return
 		action.pressed.emit()
+		if not moon and goal in [20.0, 51.0, 82.0]:
+			for frame in range(76):
+				scene.call(tick, 1.0 / 60.0)
 		if moon and goal > 0.0:
 			for frame in range(44):
 				scene.call(tick, 1.0 / 60.0)

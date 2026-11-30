@@ -4,6 +4,8 @@ extends Control
 ## Jupiter / Saturn / Neptune are orbital flybys, NOT landable surfaces.
 const Flight = preload("res://scripts/flight/photo_flight.gd")
 const SaveStore = preload("res://scripts/core/save_store.gd")
+const Catalog = preload("res://scripts/core/expedition_catalog.gd")
+const Reveal = preload("res://scripts/ui/discovery_reveal.gd")
 const UI = preload("res://scripts/ui/space_ui.gd")
 const STICK = preload("res://scripts/flight/flight_stick.gd")
 const PICKUP_DISPLAY = preload("res://scripts/flight/flight_pickups.gd")
@@ -20,14 +22,17 @@ const PHOTO_PATHS: Dictionary = {
 	"saturn": "res://assets/textures/nasa-saturn-cassini.jpg",
 	"titan": "res://assets/textures/nasa-titan-cassini.jpg",
 	"neptune": "res://assets/textures/nasa-neptune-voyager.jpg",
+	"ceres": "res://assets/textures/ceres-occator.webp",
+	"kuiper": "res://assets/textures/cislunar-starfield.webp",
 }
 const SURFACE_PATHS: Dictionary = {
 	"mars": "res://assets/textures/nasa-mars-jezero.jpg",
 	"europa": "res://assets/textures/europa-ice.webp",
 	"titan": "res://assets/textures/titan-surface.webp",
+	"ceres": "res://assets/textures/ceres-occator.webp",
 }
 const SCAN_MARKERS: Array[float] = [20.0, 51.0, 82.0]
-const DESTINATIONS: Array[String] = ["mars", "europa", "jupiter", "saturn", "titan", "neptune"]
+const DESTINATIONS: Array[String] = Catalog.DESTINATIONS
 var _target: String = "mars"
 var _phase: String = "launch"
 var _running: bool = false
@@ -64,6 +69,13 @@ var _vehicle: TextureRect
 var _parked_lander: TextureRect
 var _plume: TextureRect
 var _marker: Label
+var _specimen: TextureRect
+var _reveal: PanelContainer
+var _attempt_discoveries: int = 0
+var _run_id: String = "%s-%s" % [Time.get_unix_time_from_system(), randi()]
+var _grade: String = "B"
+var _sample_timer: float = 0.0
+var _sample_index: int = -1
 var _telemetry: Label
 var _pickup_display: Control
 var _next_destination: String = ""
@@ -110,7 +122,7 @@ func _is_surface() -> bool:
 	return SURFACE_PATHS.has(_target)
 
 func _checkpoint_path() -> String:
-	return "user://gigaorbit_photo_%s_v1.json" % _target
+	return GameState.expedition_checkpoint_path(_target)
 
 func _make_photo() -> void:
 	# Stream only the selected body's photo, rather than preloading all six.
@@ -147,6 +159,11 @@ func _make_photo() -> void:
 	_vehicle.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_vehicle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_vehicle)
+	_specimen = TextureRect.new()
+	_specimen.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_specimen.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_specimen.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_specimen)
 	_marker = UI.label("", 21, Color("ffe49e"))
 	_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_marker.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -164,7 +181,7 @@ func _apply_camera() -> void:
 	var factor: float = 0.90 if mode == "wide" else (1.14 if mode == "cockpit" else 1.0)
 	_photo.size = v * maxf(1.08, 1.26 * zoom * factor)
 	_near.size = v * maxf(1.10, 1.34 * zoom * factor)
-	_vehicle.size = Vector2(v.y * 0.44, v.y * (0.51 if _phase == "launch" else 0.34)) * zoom
+	_vehicle.size = Vector2(v.y * (0.54 if _phase == "launch" else 0.44), v.y * (0.60 if _phase == "launch" else 0.34)) * zoom
 	_plume.size = Vector2(v.y * 0.15, v.y * 0.34) * zoom
 	_parked_lander.size = Vector2(v.y * 0.36, v.y * 0.32) * zoom
 	_move_background()
@@ -195,6 +212,8 @@ func _move_background() -> void:
 	var aim: float = clampf((_goal() - _position) * v.x * 0.012, -v.x * 0.27, v.x * 0.27) if _phase == "explore" else 0.0
 	_marker.position = Vector2(v.x * 0.5 + aim - 150.0, v.y * (0.67 if _phase == "landing" else 0.42))
 	_marker.size = Vector2(300.0, 42)
+	_specimen.size = Vector2.ONE * (v.y * 0.13)
+	_specimen.position = Vector2(v.x * 0.52 + aim, v.y * 0.79) - _specimen.size * 0.5
 
 func _update_backdrop() -> void:
 	if _phase == "launch":
@@ -234,12 +253,9 @@ func _make_hud() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(hud)
 	_pickup_display = PICKUP_DISPLAY.new()
-	_pickup_display.anchor_left = 0.33
-	_pickup_display.anchor_right = 0.67
-	_pickup_display.anchor_top = 0.72
-	_pickup_display.anchor_bottom = 0.72
-	_pickup_display.offset_bottom = 80
 	hud.add_child(_pickup_display)
+	_reveal = Reveal.new()
+	hud.add_child(_reveal)
 	var panel: PanelContainer = UI.panel()
 	panel.position = Vector2(12, 12)
 	panel.custom_minimum_size = Vector2(210, 82)
@@ -399,6 +415,18 @@ func _process(delta: float) -> void:
 			if _next_delay <= 0.0:
 				_continue_campaign()
 		return
+	if _sample_timer > 0.0:
+		if not _is_surface() and _axis.length() > 0.25:
+			_sample_timer = 0.0
+			_sample_index = -1
+			_notify("Scan interrupted. Center the stick to hold alignment.")
+			_refresh()
+			return
+		_sample_timer = maxf(0.0, _sample_timer - delta)
+		if _sample_timer == 0.0:
+			_finish_discovery()
+		_refresh()
+		return
 	_timer += delta
 	_move_background()
 	_near.modulate.a = move_toward(_near.modulate.a, 0.0, delta * 1.8)
@@ -454,8 +482,9 @@ func _process(delta: float) -> void:
 				_phase = "explore"
 				_touchdown_display = 1.5
 				GameAudio.effect("success")
+				_grade = "A" if _descent < 4.0 else "B"
 				if _target == "mars":
-					GameState.award_landing("mars", "A" if _descent < 4.0 else "B", true)
+					GameState.award_landing("mars", _grade, true)
 				_notify("Touchdown on %s. Collect samples and return." % _target.capitalize())
 				_save()
 			else:
@@ -470,6 +499,11 @@ func _process(delta: float) -> void:
 	elif _phase == "explore":
 		var speed: float = 21.0 if _rover and _is_surface() else 11.0
 		_position = clampf(_position + Flight.movement(_axis) * speed * delta, 0.0, 100.0)
+	if _phase == "explore" and not _is_surface():
+		var reward: String = _pickup_display.call("advance", _target, _position, _axis.x, delta, true)
+		if not reward.is_empty():
+			GameAudio.effect("scan")
+			_notify("Collected: " + reward)
 	if _running and _fuel <= 0.0:
 		_running = false
 		GameAudio.effect("warning")
@@ -482,7 +516,7 @@ func _process(delta: float) -> void:
 		_save()
 
 func _main_action() -> void:
-	if _paused or _touchdown_display > 0.0:
+	if _paused or _touchdown_display > 0.0 or _sample_timer > 0.0:
 		return
 	if _phase in ["launch", "approach", "landing"]:
 		if _fuel < 0.1:
@@ -498,7 +532,7 @@ func _main_action() -> void:
 	_refresh()
 
 func _secondary_action() -> void:
-	if _paused or _touchdown_display > 0.0:
+	if _paused or _touchdown_display > 0.0 or _sample_timer > 0.0:
 		return
 	if _phase == "landing":
 		_gear = true
@@ -519,9 +553,9 @@ func _interact() -> void:
 			i = index
 			break
 	if i >= 0:
-		_checks[i] = true
-		GameAudio.effect("scan")
-		_notify("Scientific scan %d/3 captured and logged offline." % _count_checks())
+		_sample_index = i
+		_sample_timer = 0.65 if _is_surface() else 1.2
+		_notify(str(Catalog.discovery(_target, i)[1]).capitalize() + ("…" if _is_surface() else " · Hold alignment"))
 	elif _target == "mars" and not _flag_planted and absf(_position - 90.0) <= 8.0:
 		_flag_planted = true
 		_notify("Ghana mission flag planted at the designated Mars marker.")
@@ -529,6 +563,17 @@ func _interact() -> void:
 		_complete()
 	else:
 		_notify("Follow the arrow to the active waypoint.")
+	_save()
+
+func _finish_discovery() -> void:
+	var index: int = _sample_index
+	_sample_index = -1
+	_checks[index] = true
+	GameAudio.effect("scan")
+	if GameState.record_discovery(_target, index):
+		_attempt_discoveries += 1
+		_reveal.call("show_discovery", _target, index)
+	_notify("%s logged · %d/3" % [Catalog.discovery(_target, index)[0], _count_checks()])
 	_save()
 
 func _count_checks() -> int:
@@ -541,18 +586,20 @@ func _count_checks() -> int:
 func _complete() -> void:
 	_phase = "complete"
 	_running = false
-	var key: String = "Photo Explorer: " + _target.capitalize()
+	var key: String = "Photo Explorer: " + Catalog.title(_target)
 	if key not in GameState.badges:
 		GameState.badges.append(key)
 		GameState.science_points += 160 if _is_surface() else 110
 		GameState.coins += 220 if _is_surface() else 130
 	GameState.completed_planets[_target] = true
-	GameState.save_local()
+	if not _is_surface():
+		_grade = "A" if _fuel >= 85.0 else "B"
+	GameState.record_expedition(_target, _grade, _fuel, _run_id)
 	GameState.progress_changed.emit()
 	GameAudio.effect("success")
 	_next_destination = GameState.prepare_campaign_next()
 	_next_delay = 3.0
-	_notify("Expedition complete! Next: " + _next_destination.capitalize() if _next_destination != "" else "All campaign destinations complete!")
+	_notify("Expedition complete! Next: " + Catalog.title(_next_destination) if _next_destination != "" else "All campaign destinations complete!")
 	var file_path: String = _checkpoint_path()
 	if FileAccess.file_exists(file_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file_path))
@@ -566,12 +613,12 @@ func _continue_campaign() -> void:
 	elif _next_destination != "":
 		GameState.call_deferred("begin_photo_expedition", _next_destination)
 	else:
-		call_deferred("_to_menu")
+		get_tree().call_deferred("change_scene_to_file", "res://scenes/ui/expedition_log.tscn")
 
 func _refresh() -> void:
 	if _telemetry == null:
 		return
-	_pickup_display.visible = _phase == "approach" and _running and not _paused
+	_pickup_display.visible = not _paused and ((_phase == "approach" and _running) or (_phase == "explore" and not _is_surface()))
 	var walking: bool = _phase == "explore" and _is_surface() and _touchdown_display <= 0.0
 	var cockpit: bool = str(GameState.settings.get("camera_mode", "chase")) == "cockpit"
 	_vehicle.visible = _phase in ["launch", "landing"] or _touchdown_display > 0.0 or walking or (_phase != "complete" and not cockpit)
@@ -585,10 +632,12 @@ func _refresh() -> void:
 	_plume.visible = _phase == "launch" and _running and not _paused
 	_parked_lander.visible = walking
 	_marker.visible = _phase == "landing" or (_phase == "explore" and _touchdown_display <= 0.0)
-	_action.disabled = _touchdown_display > 0.0
-	var title: String = _target.to_upper()
+	_action.disabled = _touchdown_display > 0.0 or _sample_timer > 0.0
+	var title: String = Catalog.title(_target).to_upper()
 	var flight: String = "EXPEDITION" if _is_surface() else "ORBITAL FLYBY"
 	_telemetry.text = "%s · %s\nFUEL %d%%  HULL %d%%\nCOINS %d" % [title, flight, int(_fuel), int(_hull), GameState.coins]
+	if _phase in ["approach", "explore", "complete"]:
+		_telemetry.text += "\n" + GameState.flight_tally(_target, 4 if _is_surface() else 6)
 	if bool(GameState.settings.get("debug_overlay", false)):
 		_telemetry.text += "\nFPS %d / target %d" % [Engine.get_frames_per_second(), Engine.max_fps]
 	_camera.text = "CAM: %s" % str(GameState.settings.get("camera_mode", "chase")).to_upper()
@@ -597,6 +646,8 @@ func _refresh() -> void:
 	_secondary.disabled = _phase == "landing" and _gear
 	if _phase == "launch":
 		_objective.text = "%s · ALT %d m" % [Flight.STAGES[clampi(_ascent_stage, 0, 3)], int(_launch_altitude)]
+		if _launch_altitude <= 0.0 and not _running:
+			_objective.text = "%s BRIEFING · %s" % [title, "LAND AND SAMPLE" if _is_surface() else "FLY BY AND SCAN"]
 		_action.text = "PAUSE FLIGHT" if _running else ("IGNITE ▶" if _launch_altitude < 1.0 else "RESUME FLIGHT ▶")
 	elif _phase == "approach":
 		_objective.text = "IN TRANSIT TO %s · %d%%" % [title, int(_progress)]
@@ -606,9 +657,16 @@ func _refresh() -> void:
 		_secondary.text = "GEAR ✓" if _gear else "GEAR"
 		_action.text = "PAUSE DESCENT" if _running else "RESUME DESCENT"
 		_marker.text = "◎  LANDING ZONE"
-	elif _phase == "explore":
+	_specimen.visible = false
+	if _phase == "explore":
 		var goal: float = _goal()
-		var caption: String = "SAMPLE" if _is_surface() else "SCAN TARGET"
+		var index: int = SCAN_MARKERS.find(goal)
+		var specimen: Array = Catalog.discovery(_target, index) if index >= 0 else []
+		var caption: String = str(specimen[0]).to_upper() if index >= 0 else ""
+		_specimen.visible = index >= 0 and _touchdown_display <= 0.0
+		if _specimen.visible and _specimen.get_meta("index", -1) != index:
+			_specimen.texture = Catalog.texture(_target, index)
+			_specimen.set_meta("index", index)
 		if goal == 0.0:
 			caption = "LANDER" if _is_surface() else "RETURN POINT"
 		elif goal == 90.0:
@@ -616,9 +674,12 @@ func _refresh() -> void:
 		_marker.text = Flight.marker_text(caption, goal, _position, 8.0 if goal == 90.0 else 9.0)
 		_objective.text = "TOUCHDOWN CONFIRMED" if _touchdown_display > 0.0 else "%s · SCIENCE %d/3" % [_marker.text, _count_checks()]
 		_secondary.text = "WALK" if _rover else "ROVER"
-		_action.text = "COMPLETE MISSION" if goal == 0.0 else ("PLANT FLAG" if goal == 90.0 else ("COLLECT SAMPLE" if _is_surface() else "SCAN TARGET"))
+		_action.text = "COMPLETE MISSION" if goal == 0.0 else ("PLANT FLAG" if goal == 90.0 else str(specimen[1]))
+		if _sample_timer > 0.0:
+			_action.text = "RECORDING…"
 	elif _phase == "complete":
-		_objective.text = "%s EXPEDITION COMPLETE · BADGE EARNED" % title
+		_telemetry.text += "\nGRADE %s · %d NEW DISCOVERIES" % [_grade, _attempt_discoveries]
+		_objective.text = "%s COMPLETE · NEXT %s" % [title, Catalog.title(_next_destination).to_upper() if _next_destination != "" else "EXPEDITION LOG"]
 		_action.text = "CONTINUE ▶" if _next_destination != "" else "MISSION MENU"
 
 func _notify(message: String) -> void:
@@ -706,6 +767,7 @@ func _save() -> void:
 		"descent": _descent, "offset": _offset, "position": _position,
 		"checks": _checks.duplicate(), "gear": _gear, "rover": _rover,
 		"flag": _flag_planted, "repaired": _repaired,
+		"grade": _grade, "new_discoveries": _attempt_discoveries, "run_id": _run_id,
 	}
 	SaveStore.write_checkpoint(_checkpoint_path(), data)
 	GameState.save_local()
@@ -737,6 +799,9 @@ func _restore() -> void:
 	_rover = bool(data.get("rover", false))
 	_flag_planted = bool(data.get("flag", false))
 	_repaired = bool(data.get("repaired", false))
+	_grade = str(data.get("grade", "B"))
+	_attempt_discoveries = clampi(int(data.get("new_discoveries", 0)), 0, 3)
+	_run_id = str(data.get("run_id", _run_id))
 	var checks: Variant = data.get("checks", [])
 	if checks is Array and checks.size() == 3:
 		for i in range(3):
