@@ -44,6 +44,6 @@ static func grouped(value: int) -> String:
 static func orbit_marker(target: String, caption: String, waypoint: float, position: float) -> String:
 	var gap: float = waypoint - position
 	if absf(gap) <= 9.0:
-		return "%s · IN SCAN RANGE" % caption
+		return "%s · IN REACH" % caption
 	var km: int = roundi(absf(gap) * FLYBY_KM[target] / 100.0)
 	return "%s %s · %s km" % ["→" if gap > 0.0 else "←", caption, grouped(km)]
