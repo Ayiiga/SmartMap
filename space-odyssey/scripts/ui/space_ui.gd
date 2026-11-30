@@ -55,6 +55,10 @@ static func button(text: String, accent: bool = false) -> Button:
 
 static func panel() -> PanelContainer:
 	var p: PanelContainer = PanelContainer.new()
+	p.add_theme_stylebox_override("panel", panel_style())
+	return p
+
+static func panel_style() -> StyleBoxFlat:
 	var style: StyleBoxFlat = StyleBoxFlat.new()
 	style.bg_color = Color(0.025, 0.060, 0.13, 0.84)
 	style.border_color = Color("4b719b")
@@ -64,8 +68,7 @@ static func panel() -> PanelContainer:
 	style.content_margin_right = 15.0
 	style.content_margin_top = 12.0
 	style.content_margin_bottom = 12.0
-	p.add_theme_stylebox_override("panel", style)
-	return p
+	return style
 
 static func centered_page(root: Control, title: String, subtitle: String, max_width: float = 850.0) -> VBoxContainer:
 	backdrop(root)

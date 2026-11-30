@@ -15,7 +15,7 @@ state = read("scripts/core/game_state.gd")
 lander = read("scripts/flight/odyssey_lander.gd")
 eva = read("scripts/world/moon_eva.gd")
 
-assets = ("gigaorbit-icon.webp", "earth-orbit.webp", "earth-launchpad.webp",
+assets = ("gigaorbit-wordmark.webp", "earth-orbit.webp", "earth-launchpad.webp",
           "moon-surface.webp", "eva-suit.webp")
 for name in assets:
     photo = root / "assets" / "textures" / name
@@ -23,7 +23,7 @@ for name in assets:
     binary = photo.read_bytes()
     assert binary[:4] == b"RIFF" and binary[8:12] == b"WEBP", f"invalid WebP: {name}"
 assert "res://assets/textures/earth-orbit.webp" in ui
-assert "res://assets/textures/gigaorbit-icon.webp" in menu
+assert "res://assets/textures/gigaorbit-wordmark.webp" in menu
 assert "func build_lander(" in art and 'gear_nodes' in art
 assert "RocketArt.build_lander(self)" in land and "RocketArt.build_lander(self)" in eva
 assert 'FLIGHT_STICK.new()' in land and 'FLIGHT_STICK.new()' in launch

@@ -5,12 +5,12 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 read = lambda p: (root / p).read_text(encoding="utf-8")
-mission = read("scripts/world/photo_mission.gd") + read("scripts/flight/photo_flight.gd")
+mission = read("scripts/world/photo_mission.gd") + read("scripts/flight/photo_flight.gd") + read("scripts/core/expedition_catalog.gd")
 menu = read("scripts/ui/main_menu.gd")
 state = read("scripts/core/game_state.gd")
 scene = read("scenes/world/photo_mission.tscn")
 workflow = Path(__file__).resolve().parents[2] / ".github/workflows/space-odyssey-android.yml"
-for name in ("earth-launchpad.webp", "earth-orbit.webp", "moon-surface.webp", "eva-suit.webp", "moon-rover.webp", "lunar-sample.webp", "eva-antenna.webp",
+for name in ("earth-launchpad.webp", "earth-orbit.webp", "moon-surface.webp", "eva-suit.webp", "moon-rover.webp", "expedition-specimens.webp", "eva-antenna.webp",
              "lunar-lander.webp", "heavy-lift-rocket.webp", "orbital-craft.webp",
              "earth-stratosphere.webp", "cislunar-starfield.webp", "lunar-touchdown-dust.webp"):
     assert (root / "assets/textures" / name).is_file(), name

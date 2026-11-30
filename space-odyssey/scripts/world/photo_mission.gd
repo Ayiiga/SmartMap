@@ -18,7 +18,8 @@ const MOON_DISC = preload("res://assets/textures/moon-disc.webp")
 const ORBITER = preload("res://assets/textures/orbital-craft.webp")
 const EVA_AVATAR = preload("res://assets/textures/eva-suit.webp")
 const EVA_ROVER = preload("res://assets/textures/moon-rover.webp")
-const SAMPLE_ROCK = preload("res://assets/textures/lunar-sample.webp")
+const Catalog = preload("res://scripts/core/expedition_catalog.gd")
+const Reveal = preload("res://scripts/ui/discovery_reveal.gd")
 const EVA_ANTENNA = preload("res://assets/textures/eva-antenna.webp")
 const LANDER_PHOTO = preload("res://assets/textures/lunar-lander.webp")
 const TOUCHDOWN_DUST = preload("res://assets/textures/lunar-touchdown-dust.webp")
@@ -83,6 +84,9 @@ var _next_destination: String = ""
 var _next_delay: float = 3.0
 var _transitioning: bool = false
 var _landing_plume: TextureRect
+var _reveal: PanelContainer
+var _attempt_discoveries: int = 0
+var _run_id: String = "%s-%s" % [Time.get_unix_time_from_system(), randi()]
 var _rocks: Array[TextureRect] = []
 var _marker: Label
 var _hud: Label
@@ -158,7 +162,7 @@ func _build_photo() -> void:
 	_touchdown_dust = _foreground(TOUCHDOWN_DUST)
 	_lander = _foreground(LANDER_PHOTO)
 	for i: int in range(SAMPLES.size()):
-		_rocks.append(_foreground(SAMPLE_ROCK))
+		_rocks.append(_foreground(Catalog.texture("moon", i)))
 	_antenna = _foreground(EVA_ANTENNA)
 	_avatar = _foreground(EVA_AVATAR)
 	_marker = Label.new()
@@ -196,7 +200,7 @@ func _fit_photo() -> void:
 		zoom *= 1.12
 	_parallax.size = view_size * maxf(1.08, 1.30 * zoom)
 	_near_layer.size = view_size * maxf(1.10, 1.38 * zoom)
-	_photo_ship.size = Vector2(view_size.y * 0.54, view_size.y * 0.55) * zoom
+	_photo_ship.size = Vector2(view_size.y * 0.62, view_size.y * 0.65) * zoom
 	_photo_ship.pivot_offset = _photo_ship.size * 0.5
 	_plume.size = Vector2(view_size.y * 0.15, view_size.y * 0.37) * zoom
 	_photo_ship.visible = _phase == "launch" or (_phase == "transfer" and mode != "cockpit")
@@ -209,7 +213,7 @@ func _fit_photo() -> void:
 	_transfer_plume.size = Vector2(view_size.y * 0.09, view_size.y * 0.16) * zoom
 	_landing_plume.size = Vector2(view_size.y * 0.080, view_size.y * 0.18) * zoom
 	for rock: TextureRect in _rocks:
-		rock.size = Vector2(view_size.y * 0.10, view_size.y * 0.064) * zoom
+		rock.size = Vector2(view_size.y * 0.12, view_size.y * 0.12) * zoom
 	_avatar.size = Vector2(view_size.y * 0.44, view_size.y * 0.34) * zoom
 	_antenna.size = Vector2(view_size.y * 0.30, view_size.y * 0.28) * zoom
 	_plume.visible = _phase == "launch" and _running and _photo_ship.visible and not _paused
@@ -342,7 +346,7 @@ func _eva_caption(goal: float) -> String:
 		return "REPAIR ANTENNA"
 	if _eva_mission == "flag":
 		return "FLAG SITE"
-	return "SAMPLE %d" % (SAMPLES.find(goal) + 1)
+	return str(Catalog.discovery("moon", SAMPLES.find(goal))[0]).to_upper()
 
 func _update_eva_art() -> void:
 	_avatar.visible = _phase == "explore" and _touchdown_display <= 0.0
@@ -362,12 +366,9 @@ func _build_interface() -> void:
 	_course_display.hide()
 	_control_root.add_child(_course_display)
 	_pickup_display = PICKUP_DISPLAY.new()
-	_pickup_display.anchor_left = 0.33
-	_pickup_display.anchor_right = 0.67
-	_pickup_display.anchor_top = 0.72
-	_pickup_display.anchor_bottom = 0.72
-	_pickup_display.offset_bottom = 80
 	_control_root.add_child(_pickup_display)
+	_reveal = Reveal.new()
+	_control_root.add_child(_reveal)
 	var metrics: PanelContainer = UI.panel()
 	metrics.position = Vector2(14, 12)
 	metrics.custom_minimum_size = Vector2(230, 95)
@@ -848,7 +849,7 @@ func _collect_or_return() -> void:
 		_rover_velocity = 0.0
 		_sampling_index = nearest
 		_sampling = 0.65
-		_notice_message("Securing lunar rock for the sample case…")
+		_notice_message(str(Catalog.discovery("moon", nearest)[1]).capitalize() + "…")
 	elif _count_samples() == 3 and _eva_x <= 9.0:
 		if not GameState.moon_eva_sample_collected:
 			GameState.collect_moon_sample()
@@ -878,6 +879,7 @@ func _advance_lunar_task() -> void:
 	else:
 		_phase = "complete"
 		_running = false
+		GameState.record_expedition("moon", _touchdown_grade if not _touchdown_grade.is_empty() else "B", _fuel, _run_id)
 		_next_destination = GameState.prepare_campaign_next()
 		_next_delay = 3.0
 		_notice_message("Lunar campaign complete! Next: " + _next_destination.capitalize() if _next_destination != "" else "Campaign complete!")
@@ -892,15 +894,19 @@ func _continue_campaign() -> void:
 	if _next_destination != "" and _next_destination != "moon":
 		GameState.call_deferred("begin_photo_expedition", _next_destination)
 	else:
-		call_deferred("_to_menu")
+		get_tree().call_deferred("change_scene_to_file", "res://scenes/ui/expedition_log.tscn")
 
 func _finish_sample() -> void:
 	if _sampling_index < 0:
 		return
-	_samples[_sampling_index] = true
+	var index: int = _sampling_index
+	_samples[index] = true
 	_sampling_index = -1
 	GameAudio.effect("scan")
-	_notice_message("Lunar sample %d/3 secured." % _count_samples())
+	if GameState.record_discovery("moon", index):
+		_attempt_discoveries += 1
+		_reveal.call("show_discovery", "moon", index)
+	_notice_message("%s secured · %d/3" % [Catalog.discovery("moon", index)[0], _count_samples()])
 	_save_checkpoint()
 
 func _count_samples() -> int:
@@ -926,10 +932,12 @@ func _refresh_interface() -> void:
 		"launch":
 			_hud.text = "EARTH LAUNCH\nALT %d m · SPD %d m/s\nFUEL %d%%" % [int(_altitude), int(_speed), int(_fuel)]
 			_objective.text = "%s · %s" % [Flight.STAGES[clampi(_ascent_stage, 0, 3)], "Steer the rocket" if _running else "Ignite to launch"]
+			if _altitude <= 0.0 and not _running:
+				_objective.text = "MOON BRIEFING · LAND AND LOG THREE DISCOVERIES"
 			_action.text = "PAUSE FLIGHT" if _running else ("IGNITE ▶" if _altitude < 1.0 else "RESUME FLIGHT ▶")
 			_secondary.text = "THRUST +"
 		"transfer":
-			_hud.text = "MOON TRANSFER\nRANGE %d%%\nBURNS %d/%d\nFUEL %d%%\nCOINS %d" % [int(_distance), _course_burns, BURN_GATES.size(), int(_fuel), GameState.coins]
+			_hud.text = "MOON TRANSFER\nRANGE %d%%\nBURNS %d/%d\nFUEL %d%%\nCOINS %d\n%s" % [int(_distance), _course_burns, BURN_GATES.size(), int(_fuel), GameState.coins, GameState.flight_tally("moon", 4)]
 			var window_open: bool = _course_burns < BURN_GATES.size() and _distance >= BURN_GATES[_course_burns] - 8.0
 			_objective.text = "COAST TO THE MOON" if not window_open else ("BURN WINDOW · COURSE ALIGNED" if _course_error.length() <= ALIGNMENT else "BURN WINDOW · CENTER THE CUE")
 			_action.text = "PAUSE FLIGHT" if _running else "RESUME TRANSFER ▶"
@@ -956,12 +964,12 @@ func _refresh_interface() -> void:
 				match _eva_mission:
 					"repair": _action.text = "REPAIR ANTENNA"
 					"flag": _action.text = "PLANT FLAG"
-					_: _action.text = "COLLECT SAMPLE"
+					_: _action.text = str(Catalog.discovery("moon", SAMPLES.find(goal))[1])
 			if _sampling > 0.0:
 				_action.text = "SAMPLING…"
 			_secondary.text = "EXIT ROVER" if _rover else "ENTER ROVER"
 		"complete":
-			_hud.text = "MISSION COMPLETE ✓\nCOINS %d · SCIENCE %d" % [GameState.coins, GameState.science_points]
+			_hud.text = "MISSION COMPLETE ✓\nGRADE %s · FUEL %d%%\n%d NEW DISCOVERIES\n%s" % [_touchdown_grade if not _touchdown_grade.is_empty() else "B", int(_fuel), _attempt_discoveries, GameState.flight_tally("moon", 4)]
 			_objective.text = "NEXT: " + _next_destination.to_upper() if _next_destination != "" else "CAMPAIGN COMPLETE"
 			_action.text = "CONTINUE ▶" if _next_destination != "" else "MISSION CONTROL ▶"
 			_secondary.text = "MAIN MENU"
@@ -1059,6 +1067,7 @@ func _save_checkpoint() -> void:
 		"course_burns": _course_burns, "course_error": [_course_error.x, _course_error.y],
 		"offset": _offset, "eva_x": _eva_x, "samples": _samples.duplicate(),
 		"gear": _gear, "rover": _rover,
+		"touchdown_grade": _touchdown_grade, "new_discoveries": _attempt_discoveries, "run_id": _run_id,
 		"eva_mission": _eva_mission, "flag_planted": _flag_planted, "comm_repaired": _comm_repaired,
 	}
 	SaveStore.write_checkpoint(CHECKPOINT_PATH, payload)
@@ -1099,6 +1108,9 @@ func _restore_checkpoint() -> void:
 	_eva_x = clampf(float(restored.get("eva_x", 0.0)), 0.0, 100.0)
 	_gear = bool(restored.get("gear", false)) or (_phase == "landing" and bool(GameState.settings.get("assisted_controls", true)))
 	_rover = bool(restored.get("rover", false))
+	_touchdown_grade = str(restored.get("touchdown_grade", ""))
+	_attempt_discoveries = clampi(int(restored.get("new_discoveries", 0)), 0, 3)
+	_run_id = str(restored.get("run_id", _run_id))
 	_eva_mission = str(restored.get("eva_mission", "samples"))
 	if _eva_mission not in ["samples", "repair", "flag"]:
 		_eva_mission = "samples"

@@ -28,6 +28,7 @@ var _debris_velocity: float = 0.0
 var _last_status: String = ""
 var _auto_step_timer: float = 0.0
 var _flight_axis: Vector2 = Vector2.ZERO
+var _pad_glow: OmniLight3D
 
 func _ready() -> void:
 	GameState.current_mission = "launch_001"
@@ -61,7 +62,7 @@ func _build_environment() -> void:
 	var light: DirectionalLight3D = DirectionalLight3D.new()
 	light.rotation_degrees = Vector3(-43, -25, 0)
 	light.light_energy = 1.48
-	light.shadow_enabled = false
+	light.shadow_enabled = true
 	add_child(light)
 	_box("Launch concrete", Vector3(0, -0.45, 0), Vector3(90, 0.9, 90), Color("54616c"))
 	_box("Rocket platform", Vector3(0, 0.06, 0), Vector3(15, 0.15, 15), Color("334556"))
@@ -81,10 +82,23 @@ func _build_environment() -> void:
 		var a: float = float(i) * 2.39996
 		var n: float = 40.0 + float(i % 11) * 8.0
 		_sphere("Distant star", Vector3(cos(a) * n, 95.0 + float(i % 7) * 10.0, sin(a) * n), 0.40, Color("c4e1ff"))
+	for x: float in [-6.0, 6.0]:
+		var lamp := OmniLight3D.new()
+		lamp.position = Vector3(x, 1.0, 5.0)
+		lamp.light_color = Color("c8e5ff")
+		lamp.light_energy = 1.2
+		lamp.omni_range = 11.0
+		add_child(lamp)
+	_pad_glow = OmniLight3D.new()
+	_pad_glow.position = Vector3(0, 1.25, 0)
+	_pad_glow.light_color = Color("ffae54")
+	_pad_glow.light_energy = 0.0
+	_pad_glow.omni_range = 16.0
+	add_child(_pad_glow)
 	_camera = Camera3D.new()
 	_camera.current = true
-	_camera.fov = 68.0
-	_camera.position = Vector3(8, 8.2, 19.5)
+	_camera.fov = 59.0
+	_camera.position = Vector3(6.0, 7.5, 17.0)
 	add_child(_camera)
 	_camera.look_at(Vector3(0, 8, 0), Vector3.UP)
 
@@ -212,6 +226,8 @@ func _stick_changed(direction: Vector2) -> void:
 
 func _process(delta: float) -> void:
 	_update_ui()
+	var on_pad: bool = _rocket.phase == RocketVehicle.Phase.STAGE_ONE and _rocket.position.y < 22.0
+	_pad_glow.light_energy = 3.5 * (1.0 - clampf(_rocket.position.y / 22.0, 0.0, 1.0)) if on_pad else 0.0
 	if _rocket.phase == RocketVehicle.Phase.STAGE_ONE or _rocket.phase == RocketVehicle.Phase.STAGE_TWO:
 		if absf(_flight_axis.x) > 0.10:
 			_rocket.steer_yaw(_flight_axis.x * 32.0 * delta)

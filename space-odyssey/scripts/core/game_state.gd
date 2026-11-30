@@ -4,6 +4,7 @@ signal progress_changed
 signal settings_changed
 
 const SaveStore = preload("res://scripts/core/save_store.gd")
+const Expedition = preload("res://scripts/core/expedition_catalog.gd")
 const Crew = preload("res://scripts/player/crew_catalog.gd")
 const MENU: String = "res://scenes/ui/main_menu.tscn"
 const TRAINING: String = "res://scenes/world/training_world.tscn"
@@ -37,6 +38,9 @@ var crew_confirmed: bool = false
 var coins: int = 250
 # Bounded, profile-scoped flight collectibles; IDs survive checkpoint rewinds.
 var flight_pickups: Dictionary = {}
+var attempted_pickups: Dictionary = {}
+var discoveries: Dictionary = {}
+var expedition_records: Dictionary = {}
 var completed_planets: Dictionary = {"moon": false, "mars": false}
 var landing_grades: Dictionary = {}
 var landing_attempts: Dictionary = {"moon": 0, "mars": 0}
@@ -83,6 +87,8 @@ func planet_unlocked(planet: String) -> bool:
 		return bool(completed_planets.get("mars", false))
 	if planet == "neptune":
 		return bool(completed_planets.get("saturn", false))
+	if planet in ["ceres", "kuiper"]:
+		return "Photo Explorer: Neptune" in badges
 	return false
 
 func can_upgrade(part: String) -> bool:
@@ -162,7 +168,7 @@ func pilot_name() -> String:
 
 func begin_photo_expedition(target: String) -> bool:
 	# Offline, no external assets loaded at runtime. Gas/ice giants use flybys.
-	if target not in ["mars", "europa", "jupiter", "saturn", "titan", "neptune"]:
+	if target not in Expedition.DESTINATIONS:
 		return false
 	if not planet_unlocked(target):
 		return false
@@ -174,8 +180,24 @@ func begin_photo_expedition(target: String) -> bool:
 	get_tree().change_scene_to_file(PHOTO_EXPEDITION)
 	return true
 
+func expedition_checkpoint_path(target: String) -> String:
+	return "user://gigaorbit_photo_checkpoint_v1.json" if target == "moon" else "user://gigaorbit_photo_%s_v1.json" % target
+
+func replay_expedition(target: String) -> void:
+	if target != "moon" and (target not in Expedition.DESTINATIONS or not planet_unlocked(target)):
+		return
+	var checkpoint: String = expedition_checkpoint_path(target)
+	if FileAccess.file_exists(checkpoint) and DirAccess.remove_absolute(checkpoint) != OK:
+		return
+	attempted_pickups.erase(target)
+	if target == "moon":
+		start_earth_launch()
+	else:
+		begin_photo_expedition(target)
+
 func start_earth_launch() -> void:
 	# A new flight replaces the Moon flight checkpoint but keeps career progress.
+	attempted_pickups.erase("moon")
 	destination_planet = "moon"
 	current_mission = "photo_fresh_launch"
 	active_session = true
@@ -187,8 +209,8 @@ func start_earth_launch() -> void:
 func next_campaign_destination() -> String:
 	if not moon_eva_complete or "Lunar Flag Explorer" not in badges or "Lunar Repair Specialist" not in badges:
 		return "moon"
-	for target: String in ["mars", "europa", "jupiter", "saturn", "titan", "neptune"]:
-		if planet_unlocked(target) and "Photo Explorer: " + target.capitalize() not in badges:
+	for target: String in Expedition.DESTINATIONS:
+		if planet_unlocked(target) and "Photo Explorer: " + Expedition.title(target) not in badges:
 			return target
 	return ""
 
@@ -205,30 +227,70 @@ func prepare_campaign_next() -> String:
 	elif target != "":
 		destination_planet = target
 		current_mission = "photo_expedition_" + target
+	else:
+		current_mission = "expedition_log"
 	save_local()
 	progress_changed.emit()
 	return target
 
+func pickup_logged(target: String, index: int) -> bool:
+	return (attempted_pickups.get(target, {}) as Dictionary).has(str(index))
+
 func claim_flight_pickup(target: String, index: int) -> bool:
-	if target not in ["moon", "mars", "europa", "jupiter", "saturn", "titan", "neptune"] or index < 0 or index > 3:
+	if not Expedition.RECORDS.has(target) or index < 0 or index > 5 or pickup_logged(target, index):
 		return false
+	var attempt: Dictionary = attempted_pickups.get(target, {})
 	var key: String = "%s:%d" % [target, index]
-	if flight_pickups.has(key):
-		return false
-	flight_pickups[key] = true
-	match index:
-		0, 2: coins += 25
-		1: supplies["fuel_cell"] = mini(20, int(supplies.get("fuel_cell", 0)) + 1)
-		3: science_points += 20
+	var earned: int = 0
+	if not flight_pickups.has(key):
+		flight_pickups[key] = true
+		match index:
+			0, 2, 4:
+				earned = 25
+				coins += earned
+			1: supplies["fuel_cell"] = mini(20, int(supplies.get("fuel_cell", 0)) + 1)
+			3, 5: science_points += 20
+	attempt[str(index)] = earned
+	attempted_pickups[target] = attempt
 	save_local()
 	progress_changed.emit()
 	return true
+
+func flight_tally(target: String, total: int) -> String:
+	var attempt: Dictionary = attempted_pickups.get(target, {})
+	var earned: int = 0
+	for value: Variant in attempt.values():
+		earned += int(value)
+	return "FLIGHT +%d COINS · %d/%d PICKUPS" % [earned, attempt.size(), total]
+
+func record_discovery(target: String, index: int) -> bool:
+	if not Expedition.RECORDS.has(target) or index < 0 or index >= 3:
+		return false
+	var key: String = "%s:%d" % [target, index]
+	if discoveries.has(key):
+		return false
+	discoveries[key] = true
+	save_local()
+	return true
+
+func record_expedition(target: String, grade: String, fuel: float, run_id: String) -> void:
+	var record: Dictionary = expedition_records.get(target, {})
+	if record.get("last_run") == run_id:
+		return
+	record["last_run"] = run_id
+	var best_grade: String = str(record.get("grade", ""))
+	if best_grade.is_empty() or grade < best_grade:
+		record["grade"] = grade
+	record["fuel"] = maxf(float(record.get("fuel", 0.0)), fuel)
+	record["flights"] = int(record.get("flights", 0)) + 1
+	expedition_records[target] = record
+	save_local()
 
 func next_photo_destination() -> String:
 	# Preserve earned progress; do not skip required Moon/Mars milestones.
 	if not bool(completed_planets.get("moon", false)):
 		return "moon"
-	for target in ["mars", "europa", "jupiter", "saturn", "titan", "neptune"]:
+	for target in Expedition.DESTINATIONS:
 		if planet_unlocked(target) and not bool(completed_planets.get(target, false)):
 			return target
 	return "moon"
@@ -390,6 +452,8 @@ func continue_game() -> bool:
 		destination = PHOTO_EXPEDITION
 	elif current_mission in ["photo_earth_moon", "photo_transfer_moon", "photo_fresh_launch"]:
 		destination = PHOTO_MISSION
+	elif current_mission == "expedition_log":
+		destination = "res://scenes/ui/expedition_log.tscn"
 	elif current_mission == "launch_001":
 		destination = FLIGHT
 	elif current_mission == "comet_001" and flight_complete:
@@ -420,6 +484,9 @@ func save_local() -> bool:
 		"crew_confirmed": crew_confirmed,
 		"coins": coins,
 		"flight_pickups": flight_pickups,
+		"attempted_pickups": attempted_pickups,
+		"discoveries": discoveries,
+		"expedition_records": expedition_records,
 		"completed_planets": completed_planets,
 		"landing_grades": landing_grades,
 		"landing_attempts": landing_attempts,
@@ -467,14 +534,34 @@ func load_local() -> void:
 	flight_pickups = {}
 	var saved_pickups: Variant = data.get("flight_pickups", {})
 	if saved_pickups is Dictionary:
-		for target: String in ["moon", "mars", "europa", "jupiter", "saturn", "titan", "neptune"]:
-			for index: int in range(4):
+		for target: String in Expedition.RECORDS:
+			for index: int in range(6):
 				var key: String = "%s:%d" % [target, index]
 				if bool(saved_pickups.get(key, false)):
 					flight_pickups[key] = true
+	attempted_pickups = {}
+	discoveries = {}
+	expedition_records = {}
+	var attempts: Variant = data.get("attempted_pickups", {})
+	var records: Variant = data.get("expedition_records", {})
+	var known: Variant = data.get("discoveries", {})
+	for target: String in Expedition.RECORDS:
+		if attempts is Dictionary and attempts.get(target) is Dictionary:
+			attempted_pickups[target] = {}
+			for index: int in range(6):
+				var key: String = str(index)
+				if attempts[target].has(key):
+					attempted_pickups[target][key] = clampi(int(attempts[target][key]), 0, 25)
+		if records is Dictionary and records.get(target) is Dictionary:
+			expedition_records[target] = records[target]
+		if known is Dictionary:
+			for index: int in range(3):
+				var key: String = "%s:%d" % [target, index]
+				if bool(known.get(key, false)):
+					discoveries[key] = true
 	var saved_completions: Variant = data.get("completed_planets", {})
 	if saved_completions is Dictionary:
-		for planet: String in ["moon", "mars", "europa", "jupiter", "saturn", "titan", "neptune"]:
+		for planet: String in Expedition.RECORDS:
 			completed_planets[planet] = bool(saved_completions.get(planet, false))
 	var grades_data: Variant = data.get("landing_grades", {})
 	if grades_data is Dictionary:
@@ -625,6 +712,10 @@ func save_checkpoint(position: Vector3) -> void:
 
 func erase_progress() -> void:
 	SaveStore.delete_all_saves()
+	for target: String in Expedition.RECORDS:
+		var checkpoint: String = expedition_checkpoint_path(target)
+		if FileAccess.file_exists(checkpoint):
+			DirAccess.remove_absolute(checkpoint)
 	objective_index = 0
 	training_complete = false
 	flight_step = 0
@@ -636,6 +727,9 @@ func erase_progress() -> void:
 	crew_confirmed = false
 	coins = 250
 	flight_pickups = {}
+	attempted_pickups = {}
+	discoveries = {}
+	expedition_records = {}
 	completed_planets = {"moon": false, "mars": false}
 	landing_grades = {}
 	landing_attempts = {"moon": 0, "mars": 0}

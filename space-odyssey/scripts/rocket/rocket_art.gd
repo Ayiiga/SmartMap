@@ -48,12 +48,21 @@ static func build(parent: Node3D, booster_count: int = 2) -> Dictionary:
 		_sphere(visor_mount, Vector3(0, 12.23, 0.88), Vector3(0.40, 0.24, 0.11), steel)
 		_sphere(visor_mount, Vector3(0, 12.24, 0.95), Vector3(0.33, 0.17, 0.07), glass)
 	var label := Label3D.new()
-	label.text = "GIGAORBIT 01"
-	label.font_size = 40
-	label.pixel_size = 0.008
+	label.text = "GigaOrbit"
+	label.font_size = 54
+	label.outline_size = 0
+	label.pixel_size = 0.006
 	label.modulate = Color("163047")
 	label.position = Vector3(0, 5.6, 1.26)
 	lower.add_child(label)
+	var orbit_mark := Label3D.new()
+	orbit_mark.text = "◦"
+	orbit_mark.font_size = 60
+	orbit_mark.outline_size = 0
+	orbit_mark.pixel_size = 0.006
+	orbit_mark.modulate = Color("107794")
+	orbit_mark.position = Vector3(0.72, 5.63, 1.28)
+	lower.add_child(orbit_mark)
 	var flame := _exhaust(root, -1.55, 0.59, 3.6, Color("ffad49"))
 	flame.name = "EngineFlame"
 	return {"root": root, "lower_stage": lower, "flame": flame}

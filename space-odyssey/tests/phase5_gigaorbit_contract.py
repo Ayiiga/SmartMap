@@ -19,7 +19,7 @@ assert 'package/name="GigaOrbit: Beyond Earth"' in preset
 assert 'package/unique_name="com.giga3enterprise.spaceodyssey.missionpreview"' in preset
 assert 'permissions/internet=false' in preset
 assert 'GigaOrbit' in menu and 'BEYOND EARTH' in menu
-assert 'GIGAORBIT 01' in read("scripts/rocket/rocket_art.gd")
+assert 'GigaOrbit' in read("scripts/rocket/rocket_art.gd")
 assert (R / "scripts/flight/flight_stick.gd").is_file()
 assert 'signal axis_changed' in read("scripts/flight/flight_stick.gd")
 for method in ('steer_yaw', 'snapshot', 'restore'):

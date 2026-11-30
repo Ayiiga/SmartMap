@@ -10,7 +10,7 @@ for name, source in [("Earth-Moon mission", mission), ("Planetary expeditions", 
     assert "Control.FOCUS_NONE" in source, name
     for action in ("_main_action", "_secondary_action", "_cycle_camera"):
         assert f".pressed.connect({action})" in source, (name, action)
-assert 'func _secondary_action() -> void:\n\tif _paused or _touchdown_display > 0.0:\n\t\treturn' in expedition
+assert 'func _secondary_action() -> void:\n\tif _paused or _touchdown_display > 0.0 or _sample_timer > 0.0:\n\t\treturn' in expedition
 assert "func _flush_settings()" in settings
 assert "_save_timer.wait_time = 0.35" in settings
 assert "GameState.apply_settings()" in settings
