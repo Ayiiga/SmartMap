@@ -58,7 +58,9 @@ func _add_destination(column: VBoxContainer, target: String) -> void:
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		image.custom_minimum_size = Vector2(70, 62)
 		row.add_child(image)
-		row.add_child(UI.label("%s\n%s" % [specimen[0], specimen[2] if discovered else "Undiscovered · " + str(specimen[1]).to_lower()], 17, UI.FG if discovered else UI.MUTED))
+		var description := UI.label("%s\n%s" % [specimen[0], specimen[2] if discovered else "Undiscovered · " + str(specimen[1]).to_lower()], 17, UI.FG if discovered else UI.MUTED)
+		description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(description)
 
 func _open_destination(target: String, active: bool, completed: bool) -> void:
 	if active:

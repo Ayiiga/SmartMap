@@ -74,6 +74,14 @@ func _probe(path: String, screen: String) -> void:
 			_expect_button(node, "FLY TO MARS", screen)
 		"expedition_log":
 			_expect_button(node, "BACK TO MISSION CONTROL", screen)
+			var basalt: Label
+			for item: Node in node.find_children("*", "Label", true, false):
+				var label := item as Label
+				if label.text.begins_with("Lunar basalt\n"):
+					basalt = label
+					break
+			if basalt == null or basalt.size.x < (basalt.get_parent() as Control).size.x * 0.7:
+				failures.append("Expedition Log specimen text does not fill its row")
 		"crew_screen":
 			_expect_button(node, "CONFIRM 3 CREW", screen)
 			_expect_button(node, "NAMBE", screen, false)
