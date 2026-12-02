@@ -71,7 +71,9 @@ func _ready() -> void:
 		col.add_child(btn)
 		btn.pressed.connect(_start_expedition.bind(body))
 		if not unlocked:
-			col.add_child(UI.label("LOCKED: Complete Moon and Mars milestones to reach outer worlds.", 14, UI.MUTED))
+			var required: String = Catalog.FLYBY_PREREQUISITES.get(body, "")
+			var lock_text: String = "Complete the %s expedition to unlock." % Catalog.title(required) if not required.is_empty() else "Continue the campaign to unlock."
+			col.add_child(UI.label(lock_text, 14, UI.MUTED))
 	var back: Button = UI.button("BACK")
 	col.add_child(back)
 	back.pressed.connect(func() -> void: get_tree().change_scene_to_file(GameState.MENU))

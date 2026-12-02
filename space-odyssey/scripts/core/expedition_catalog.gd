@@ -1,6 +1,10 @@
 extends RefCounted
 ## Local discovery catalog. Negative image cells use the orbital survey emblem.
-const DESTINATIONS: Array[String] = ["mars", "mercury", "venus", "europa", "jupiter", "saturn", "titan", "uranus", "neptune", "ceres", "pluto", "kuiper", "arrokoth"]
+const DESTINATIONS: Array[String] = ["mars", "mercury", "venus", "europa", "jupiter", "saturn", "titan", "uranus", "neptune", "ceres", "pluto", "kuiper", "arrokoth", "io", "ganymede", "enceladus", "triton", "charon"]
+const FLYBY_PREREQUISITES: Dictionary = {
+	"io": "jupiter", "ganymede": "jupiter", "enceladus": "saturn",
+	"triton": "neptune", "charon": "pluto",
+}
 const SURFACE_DESTINATIONS: Array[String] = ["moon", "mars", "europa", "titan", "ceres"]
 const RECORDS: Dictionary = {
 	"moon": [
@@ -47,6 +51,31 @@ const RECORDS: Dictionary = {
 		["Contact binary mosaic", "IMAGE LOBES", "Arrokoth’s two lobes make it a contact binary.", -1],
 		["Neck reflectance map", "SCAN NECK", "The brighter neck joins the two lobes.", -1],
 		["Methanol ice spectrum", "READ SPECTRUM", "New Horizons observed spectral evidence for methanol on Arrokoth.", -1],
+	],
+	"io": [
+		["Volcanic plume survey", "TRACK PLUME", "Io is the most volcanically active world in the Solar System.", -1],
+		["Sulfur deposit mosaic", "MAP SULFUR", "Sulfur compounds help give Io its distinctive colours.", -1],
+		["Lava lake heat map", "SCAN HOT SPOT", "Infrared measurements reveal active volcanic hot spots.", -1],
+	],
+	"ganymede": [
+		["Grooved terrain mosaic", "MAP GROOVES", "Long grooves cross parts of Ganymede’s icy surface.", -1],
+		["Impact crater profile", "SCAN CRATER", "Older regions preserve abundant impact craters.", -1],
+		["Auroral belt survey", "IMAGE AURORA", "Ganymede has its own magnetic field and auroras.", -1],
+	],
+	"enceladus": [
+		["Tiger stripe map", "MAP FRACTURES", "Long fractures mark Enceladus’s south polar region.", -1],
+		["Ice plume survey", "TRACK JETS", "Water vapour and ice escape through south polar fractures.", -1],
+		["Plume composition scan", "READ SPECTRUM", "Salt-bearing ice grains offer clues about the ocean beneath the crust.", -1],
+	],
+	"triton": [
+		["Cantaloupe terrain map", "MAP RIDGES", "Triton has a distinctive dimpled landscape nicknamed cantaloupe terrain.", -1],
+		["Polar cap mosaic", "IMAGE POLAR CAP", "Frozen nitrogen covers much of Triton’s bright southern polar region.", -1],
+		["Dark geyser streak survey", "SCAN PLUMES", "Voyager 2 saw active plumes above Triton’s surface.", -1],
+	],
+	"charon": [
+		["Mordor Macula mosaic", "IMAGE RED POLE", "Charon’s broad north polar region has a reddish hue.", -1],
+		["Serenity Chasma map", "MAP CANYON", "Large canyons cut across Charon’s surface.", -1],
+		["Water-ice spectrum", "READ SPECTRUM", "Water ice is a major component of Charon’s surface.", -1],
 	],
 	"jupiter": [
 		["Cloud belt mosaic", "IMAGE BELT", "Cloud bands trace circulation in Jupiter's atmosphere.", -1],

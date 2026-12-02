@@ -9,6 +9,9 @@ const BODY_DATA: Dictionary = {
 	"titan": Vector2(5150, 382.7), "uranus": Vector2(51118, -17.2),
 	"neptune": Vector2(49528, 16.1), "pluto": Vector2(2376, -153.3),
 	"arrokoth": Vector2(36, 15.9),
+	"io": Vector2(3643, 42.5), "ganymede": Vector2(5268, 171.7),
+	"enceladus": Vector2(504, 32.9), "triton": Vector2(2707, -141.0),
+	"charon": Vector2(1212, 153.3),
 }
 const SAMPLE_RATE: int = 12000
 

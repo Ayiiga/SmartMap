@@ -2,6 +2,7 @@ extends Control
 ## Offline 2.5D photographic expeditions: real movement, fuel, landing,
 ## scan alignment, repairs, saves, virtual rewards, and real NASA image layers.
 ## Jupiter / Saturn / Neptune are orbital flybys, NOT landable surfaces.
+const Message = preload("res://scripts/ui/flight_message.gd")
 const Flight = preload("res://scripts/flight/photo_flight.gd")
 const LaunchStack = preload("res://scripts/flight/launch_stack.gd")
 const MissionFlag = preload("res://scripts/world/mission_flag.gd")
@@ -34,6 +35,11 @@ const PHOTO_PATHS: Dictionary = {
 	"uranus": "res://assets/textures/nasa-uranus.webp",
 	"pluto": "res://assets/textures/nasa-pluto.webp",
 	"arrokoth": "res://assets/textures/nasa-arrokoth.webp",
+	"io": "res://assets/textures/nasa-io.webp",
+	"ganymede": "res://assets/textures/nasa-ganymede.webp",
+	"enceladus": "res://assets/textures/nasa-enceladus.webp",
+	"triton": "res://assets/textures/nasa-triton.webp",
+	"charon": "res://assets/textures/nasa-charon.webp",
 }
 const SURFACE_PATHS: Dictionary = {
 	"mars": "res://assets/textures/nasa-mars-jezero.jpg",
@@ -101,7 +107,8 @@ var _sample_index: int = -1
 var _telemetry: Label
 var _pickup_display: Control
 var _next_destination: String = ""
-var _next_delay: float = 3.0
+var _next_delay: float = Message.COMPLETION_SECONDS
+var _flight_message: Message
 var _transitioning: bool = false
 var _objective: Label
 var _notice: Label
@@ -137,6 +144,8 @@ func _ready() -> void:
 	_make_hud()
 	_restore()
 	_update_backdrop()
+	if _phase == "launch" and _launch_altitude < 1.0:
+		_flight_message.brief(_target)
 	_apply_camera()
 	_refresh()
 	GameState.save_local()
@@ -342,6 +351,8 @@ func _make_hud() -> void:
 	_notice.offset_bottom = 104
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hud.add_child(_notice)
+	_flight_message = Message.new()
+	hud.add_child(_flight_message)
 	var pause: Button = _top_button(hud, "II PAUSE", 16)
 	_touch_button(pause)
 	_pause_toggle = pause
@@ -531,7 +542,7 @@ func _process(delta: float) -> void:
 		for mark: int in [25, 50, 75]:
 			if previous < mark and _progress >= mark:
 				_notify("Mission Control · %s" % MissionRange.route(_target, mark).replace("\n", " · "))
-				_radio.announce("%s_%d" % [_target, mark])
+				_radio.announce("%s_%d" % ["transfer" if Catalog.FLYBY_PREREQUISITES.has(_target) else _target, mark])
 		if _fuel > 0.0:
 			var reward: String = _pickup_display.call("advance", _target, _progress, _axis.x, delta)
 			if reward != "":
@@ -545,6 +556,9 @@ func _process(delta: float) -> void:
 			_notify("Approach complete. Descending." if _is_surface() else "Flyby started. Collect beacons and scan three targets.")
 			_radio.announce("descent" if _is_surface() else "flyby")
 			_radio.queue_sonification(_target)
+			if not _is_surface():
+				GameAudio.effect("success")
+				_flight_message.celebrate_arrival(_target, false)
 			_update_backdrop()
 			_apply_camera()
 			_save()
@@ -566,6 +580,7 @@ func _process(delta: float) -> void:
 					GameState.award_landing("mars", _grade, true)
 				_notify("Touchdown on %s. Collect samples and return." % _target.capitalize())
 				_radio.announce("touchdown")
+				_flight_message.celebrate_arrival(_target, true)
 				_save()
 			else:
 				GameAudio.effect("impact")
@@ -627,6 +642,7 @@ func _main_action() -> void:
 		if _running:
 			GameAudio.effect("launch")
 			if _phase == "launch" and _launch_altitude < 1.0:
+				_flight_message.dismiss_briefing()
 				_radio.announce("liftoff")
 		else:
 			_transfer_rate = 0.0
@@ -712,7 +728,8 @@ func _complete() -> void:
 	GameState.progress_changed.emit()
 	GameAudio.effect("success")
 	_next_destination = GameState.prepare_campaign_next()
-	_next_delay = 3.0
+	_next_delay = Message.COMPLETION_SECONDS
+	_flight_message.celebrate_completion(_target)
 	_notify("Expedition complete! Next: " + Catalog.title(_next_destination) if _next_destination != "" else "All campaign destinations complete!")
 	var file_path: String = _checkpoint_path()
 	if FileAccess.file_exists(file_path):
@@ -778,7 +795,7 @@ func _refresh() -> void:
 	if _phase == "launch":
 		_objective.text = Flight.STAGES[clampi(_ascent_stage, 0, 3)]
 		if _launch_altitude <= 0.0 and not _running:
-			_objective.text = "%s BRIEFING · %s" % [title, "LAND AND SAMPLE" if _is_surface() else "FLY BY AND SCAN"]
+			_objective.text = ""
 		_action.text = "PAUSE FLIGHT" if _running else ("IGNITE ▶" if _launch_altitude < 1.0 else "RESUME FLIGHT ▶")
 	elif _phase == "approach":
 		_objective.text = "TO %s · SIMULATED ROUTE" % title

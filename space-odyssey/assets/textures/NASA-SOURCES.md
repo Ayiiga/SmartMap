@@ -38,3 +38,8 @@ The game crops and downscales these images for offline approach and survey views
 | nasa-uranus.webp | NASA/JPL-Caltech | [PIA18182](https://science.nasa.gov/photojournal/uranus-as-seen-by-nasas-voyager-2/) |
 | nasa-pluto.webp | NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute | [PIA19857](https://science.nasa.gov/photojournal/pluto-in-true-color/) |
 | nasa-arrokoth.webp | NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute/Roman Tkachenko | [New Horizons enhanced-color composite](https://science.nasa.gov/resource/enhanced-color-composite-image-of-kuiper-belt-object-arrokoth-2014-mu69/) |
+| nasa-io.webp | NASA/JPL/University of Arizona | [PIA02308](https://science.nasa.gov/photojournal/global-image-of-io-true-color/) |
+| nasa-ganymede.webp | NASA/JPL | [PIA02252](https://science.nasa.gov/photojournal/ganymede/) |
+| nasa-enceladus.webp | NASA/JPL/Space Science Institute | [PIA11684](https://science.nasa.gov/photojournal/enceladus-leading-hemisphere/) |
+| nasa-triton.webp | NASA/JPL | [PIA02208](https://science.nasa.gov/photojournal/triton/) |
+| nasa-charon.webp | NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute | [PIA19968](https://science.nasa.gov/photojournal/charon-in-enhanced-color/) |
