@@ -37,7 +37,7 @@ for method in ("buy_supply", "use_supply", "repair_lander_checkpoint"):
 assert '"supplies": supplies' in state and 'data.get("supplies"' in state
 assert 'GameState.buy_supply' in shop
 assert "GEAR" in land and "▲ BRAKE" in land
-assert "TROPHIES & AWARDS" in menu and "MISSIONS & PLANETS" in menu
+assert "Trophies & Awards" in menu and "Missions & Planets" in menu
 assert "permissions/internet=false" in read("export_presets.cfg")
 print("PASS: bundled WebP art, unobstructed joystick HUD, usable fuel/repair supplies, persisted coins and true lander model")
 print("NOT VERIFIED: physical Android phone rendering, touch latency, actual quality or 30fps")

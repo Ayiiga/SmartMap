@@ -24,7 +24,7 @@ for setting in ["music_enabled", "music_volume", "sound_enabled", "sound_volume"
     assert setting in settings and setting in state, setting
 assert 'var _loading: bool = true' in settings
 assert "GameState.save_settings()" in settings
-for button in ["TEST ROCKET SOUND", "TEST SHIP SPEAKER", "RESET SETTINGS", "BACK TO MENU", "SAVE SETTINGS"]:
+for button in ["TEST ROCKET SOUND", "TEST SHIP SPEAKER", "RESET SETTINGS", "UI.menu_frame", "SAVE SETTINGS"]:
     assert button in settings, button
 assert "signal radio_message" in audio
 assert "AudioStreamWAV" in audio
@@ -43,7 +43,7 @@ assert "SHIELDS" in comets and "REQUIRED_DODGES" in comets
 assert "GameState.record_comet_result" in comets
 assert "DODGE COMETS" in ship
 assert "REQUEST ROCKET STATUS" in ship and "WHAT SHOULD I DO NEXT?" in ship
-assert "MISSIONS & PLANETS" in menu
+assert "Missions & Planets" in menu
 assert "PLAY COMET DODGE" in read("scripts/ui/missions_screen.gd")
 assert "version/code=7" in export
 assert "permissions/internet=false" in export

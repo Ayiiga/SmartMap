@@ -3,27 +3,10 @@ extends Control
 const UI = preload("res://scripts/ui/space_ui.gd")
 
 func _ready() -> void:
-	UI.backdrop(self)
-	var margins: MarginContainer = MarginContainer.new()
-	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right", "top", "bottom"]:
-		margins.add_theme_constant_override("margin_%s" % side, 26)
-	add_child(margins)
-	var root: VBoxContainer = VBoxContainer.new()
-	root.add_theme_constant_override("separation", 14)
-	margins.add_child(root)
-	root.add_child(UI.label("ODYSSEY AWARDS  ·  YOUR SPACE JOURNEY", 35, Color("f5c768")))
-	root.add_child(UI.label("Coins and prizes are game-only rewards. No real money or cash withdrawals.", 17, UI.MUTED))
-	var balance: Label = UI.label("GAME COINS: %d     SCIENCE: %d     XP: %d" % [GameState.coins, GameState.science_points, GameState.expedition_xp()], 24, UI.ACCENT)
-	root.add_child(balance)
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	root.add_child(scroll)
-	var details: VBoxContainer = VBoxContainer.new()
-	details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	details.add_theme_constant_override("separation", 13)
-	scroll.add_child(details)
+	var frame: Dictionary = UI.menu_frame(self, "Trophies & Awards", _back)
+	var details: VBoxContainer = frame["body"]
+	var balance: Label = UI.label("%d coins  ·  %d science  ·  %d XP" % [GameState.coins, GameState.science_points, GameState.expedition_xp()], 22, UI.ACCENT)
+	details.add_child(balance)
 	for planet: String in ["earth", "moon", "mars"]:
 		var title: String = planet.to_upper()
 		var status: String = "EARTH ORBIT COMPLETE" if GameState.flight_complete else "NOT REACHED"
@@ -47,14 +30,14 @@ func _ready() -> void:
 			details.add_child(UI.label("🏆  %s" % badge, 22, UI.ACCENT))
 	details.add_child(UI.label("GRADES: S (stellar) · A+ · A · B · C. Grades depend on touchdown speed, drift, landing accuracy and remaining fuel.", 16, UI.MUTED))
 	var buttons: HBoxContainer = UI.row()
-	root.add_child(buttons)
+	details.add_child(buttons)
 	var workshop: Button = UI.button("UPGRADE ROCKET", true)
 	buttons.add_child(workshop)
 	workshop.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/ui/workshop_screen.tscn"))
-	var back: Button = UI.button("BACK TO MENU")
-	buttons.add_child(back)
-	back.pressed.connect(func() -> void: get_tree().change_scene_to_file(GameState.MENU))
+
+func _back() -> void:
+	get_tree().change_scene_to_file(GameState.MENU)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		get_tree().change_scene_to_file(GameState.MENU)
+		_back()

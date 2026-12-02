@@ -27,50 +27,31 @@ func _ready() -> void:
 	_save_timer.wait_time = 0.35
 	add_child(_save_timer)
 	_save_timer.timeout.connect(_flush_settings)
-	UI.backdrop(self)
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	var margins: MarginContainer = MarginContainer.new()
-	margins.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for side: String in ["left", "right", "top", "bottom"]:
-		margins.add_theme_constant_override("margin_%s" % side, 22)
-	scroll.add_child(margins)
-	# Fill the landscape viewport; CenterContainer previously allowed the
-	# contents to be compressed into a narrow panel on Android.
-	var panel: PanelContainer = UI.panel()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margins.add_child(panel)
-	var col: VBoxContainer = VBoxContainer.new()
-	col.add_theme_constant_override("separation", 10)
-	panel.add_child(col)
-	col.add_child(UI.label("GIGAORBIT · SETTINGS", 29))
-	col.add_child(UI.label("ANDROID UI v3 · readable single-column controls", 14, UI.ACCENT))
-	col.add_child(UI.label("Tap any option — changes apply immediately and save offline.", 15, UI.MUTED))
-	var grid: VBoxContainer = VBoxContainer.new()
-	grid.add_theme_constant_override("separation", 7)
-	col.add_child(grid)
-	_quality = _choice(grid, "GRAPHICS QUALITY", ["Low — smoothest", "Medium", "High"], clampi(int(GameState.settings.get("graphics", 0)), 0, 2))
-	_fps = _choice(grid, "FRAME RATE", ["30 FPS · battery saver", "60 FPS · faster"], 1 if int(GameState.settings.get("target_fps", 30)) == 60 else 0)
-	_master = _slider(grid, "MASTER VOLUME", "volume", 0.70)
-	_music_on = _checkbox(grid, "AFRICAN-INSPIRED MUSIC", "music_enabled", true)
-	_music_volume = _slider(grid, "MUSIC VOLUME", "music_volume", 0.35)
-	_sound_on = _checkbox(grid, "ROCKET / ALERT SOUND", "sound_enabled", true)
-	_sound_volume = _slider(grid, "SOUND EFFECTS VOLUME", "sound_volume", 0.65)
-	_voice_on = _checkbox(grid, "SHIP SPEAKER / RADIO", "voice_enabled", true)
-	_voice_volume = _slider(grid, "RADIO VOICE VOLUME", "voice_volume", 0.8)
-	_camera_mode = _choice(grid, "CAMERA VIEW", ["Chase", "Cockpit", "External", "Wide"], maxi(0, ["chase", "cockpit", "external", "wide"].find(str(GameState.settings.get("camera_mode", "chase")))))
-	_camera_zoom = _slider(grid, "CAMERA ZOOM", "camera_zoom", 1.0)
+	var frame: Dictionary = UI.menu_frame(self, "Settings", _menu)
+	var col: VBoxContainer = frame["body"]
+	var groups: GridContainer = UI.menu_grid(col, 2, 386)
+	var flight: VBoxContainer = _settings_group(groups, "Flight & display")
+	var audio: VBoxContainer = _settings_group(groups, "Audio")
+	_quality = _choice(flight, "GRAPHICS QUALITY", ["Low — smoothest", "Medium", "High"], clampi(int(GameState.settings.get("graphics", 0)), 0, 2))
+	_fps = _choice(flight, "FRAME RATE", ["30 FPS · battery saver", "60 FPS · faster"], 1 if int(GameState.settings.get("target_fps", 30)) == 60 else 0)
+	_master = _slider(audio, "MASTER VOLUME", "volume", 0.70)
+	_music_on = _checkbox(audio, "AFRICAN-INSPIRED MUSIC", "music_enabled", true)
+	_music_volume = _slider(audio, "MUSIC VOLUME", "music_volume", 0.35)
+	_sound_on = _checkbox(audio, "ROCKET / ALERT SOUND", "sound_enabled", true)
+	_sound_volume = _slider(audio, "SOUND EFFECTS VOLUME", "sound_volume", 0.65)
+	_voice_on = _checkbox(audio, "SHIP SPEAKER / RADIO", "voice_enabled", true)
+	_voice_volume = _slider(audio, "RADIO VOICE VOLUME", "voice_volume", 0.8)
+	_camera_mode = _choice(flight, "CAMERA VIEW", ["Chase", "Cockpit", "External", "Wide"], maxi(0, ["chase", "cockpit", "external", "wide"].find(str(GameState.settings.get("camera_mode", "chase")))))
+	_camera_zoom = _slider(flight, "CAMERA ZOOM", "camera_zoom", 1.0)
 	_camera_zoom.min_value = 0.7
 	_camera_zoom.max_value = 1.7
 	_camera_zoom.step = 0.1
-	_assist = _checkbox(grid, "BEGINNER GUIDED FLIGHT", "assisted_controls", true)
-	_invert = _checkbox(grid, "INVERT CAMERA", "camera_inverted", false)
-	_debug = _checkbox(grid, "PERFORMANCE STATS", "debug_overlay", false)
+	_assist = _checkbox(flight, "BEGINNER GUIDED FLIGHT", "assisted_controls", true)
+	_invert = _checkbox(flight, "INVERT CAMERA", "camera_inverted", false)
+	_debug = _checkbox(flight, "PERFORMANCE STATS", "debug_overlay", false)
 	_feedback = UI.label("Settings are stored locally on this device.", 15, Color("8bd9bb"))
 	col.add_child(_feedback)
-	var buttons: VBoxContainer = VBoxContainer.new()
+	var buttons: HBoxContainer = UI.row()
 	col.add_child(buttons)
 	var test_sound: Button = UI.button("TEST ROCKET SOUND")
 	buttons.add_child(test_sound)
@@ -78,7 +59,7 @@ func _ready() -> void:
 	var test_radio: Button = UI.button("TEST SHIP SPEAKER")
 	buttons.add_child(test_radio)
 	test_radio.pressed.connect(_test_radio)
-	var bottom: VBoxContainer = VBoxContainer.new()
+	var bottom: HBoxContainer = UI.row()
 	col.add_child(bottom)
 	var save: Button = UI.button("SAVE SETTINGS", true)
 	bottom.add_child(save)
@@ -86,14 +67,21 @@ func _ready() -> void:
 	var defaults: Button = UI.button("RESET SETTINGS")
 	bottom.add_child(defaults)
 	defaults.pressed.connect(_restore_defaults)
-	var back: Button = UI.button("BACK TO MENU")
-	bottom.add_child(back)
-	back.pressed.connect(_menu)
 	_delete_button = UI.button("DELETE LOCAL PROGRESS (CONFIRM TWICE)")
 	col.add_child(_delete_button)
 	_delete_button.pressed.connect(_delete_save)
 	_loading = false
 	_connect_inputs()
+
+func _settings_group(grid: GridContainer, title: String) -> VBoxContainer:
+	var panel: PanelContainer = UI.panel()
+	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(panel)
+	var fields := VBoxContainer.new()
+	fields.add_theme_constant_override("separation", 9)
+	panel.add_child(fields)
+	fields.add_child(UI.label(title, 23, UI.ACCENT))
+	return fields
 
 func _setting_row(stack: VBoxContainer, title: String) -> VBoxContainer:
 	# Stack every caption ABOVE its input. This cannot collapse captions into

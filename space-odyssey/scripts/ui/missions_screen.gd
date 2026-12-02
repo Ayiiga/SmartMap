@@ -3,8 +3,13 @@ const UI = preload("res://scripts/ui/space_ui.gd")
 const Catalog = preload("res://scripts/core/expedition_catalog.gd")
 
 func _ready() -> void:
-	var col: VBoxContainer = _scroll_page()
-	col.add_child(UI.label("GIGAORBIT MISSION CONTROL", 30, UI.ACCENT))
+	var frame: Dictionary = UI.menu_frame(self, "Missions & Planets", _back)
+	var page_content: VBoxContainer = frame["body"]
+	var panel: PanelContainer = UI.panel()
+	page_content.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 9)
+	panel.add_child(col)
 	col.add_child(UI.label("Choose a mission, or let the game select your next unlocked adventure.", 16, UI.MUTED))
 	var log: Button = UI.button("EXPEDITION LOG & DISCOVERIES")
 	col.add_child(log)
@@ -74,29 +79,13 @@ func _ready() -> void:
 			var required: String = Catalog.FLYBY_PREREQUISITES.get(body, "")
 			var lock_text: String = "Complete the %s expedition to unlock." % Catalog.title(required) if not required.is_empty() else "Continue the campaign to unlock."
 			col.add_child(UI.label(lock_text, 14, UI.MUTED))
-	var back: Button = UI.button("BACK")
-	col.add_child(back)
-	back.pressed.connect(func() -> void: get_tree().change_scene_to_file(GameState.MENU))
 
-func _scroll_page() -> VBoxContainer:
-	# The old centered fixed-width page clipped mission buttons on short phones.
-	UI.backdrop(self)
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	var margin: MarginContainer = MarginContainer.new()
-	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for side: String in ["left", "right", "top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 16)
-	scroll.add_child(margin)
-	var panel: PanelContainer = UI.panel()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margin.add_child(panel)
-	var col: VBoxContainer = VBoxContainer.new()
-	col.add_theme_constant_override("separation", 9)
-	panel.add_child(col)
-	return col
+func _back() -> void:
+	get_tree().change_scene_to_file(GameState.MENU)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back()
 
 func _start_auto_photo() -> void:
 	var next: String = GameState.next_campaign_destination()

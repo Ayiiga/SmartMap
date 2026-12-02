@@ -18,7 +18,7 @@ for word in ["crew_slots", "crew_confirmed", "coins", "landing_checkpoint", "com
     assert word in state
 for method in ["assign_crew", "confirm_crew", "begin_transfer", "begin_landing", "buy_upgrade", "revive_lander", "award_landing"]:
     assert "func " + method + "(" in state, method
-assert "Crew.members(role)" in crew and "CONFIRM 3 CREW" in crew
+assert "Crew.members(role)" in crew and "Save crew" in crew
 assert "func advance(" in flight and "func restore(" in flight and "func grade(" in flight
 assert "gravity()" in flight and "vertical_velocity_m_s" in flight
 for feature in ["FLIGHT_STICK.new()", "▲ BRAKE", "▼ LESS", "GEAR", "FUEL +35", "RESTART FROM BEGINNING", "REVIVE FROM CHECKPOINT", "_repair_recover", "_refuel"] :
@@ -29,9 +29,9 @@ assert "GameState.buy_upgrade" in workshop
 assert "GameState.buy_supply" in workshop and "func use_supply(" in state
 assert "\"supplies\":" in state and "data.get(\"supplies\"" in state
 missions = read("scripts/ui/missions_screen.gd")
-assert "MISSIONS & PLANETS" in menu
+assert "Missions & Planets" in menu
 assert "FLY TO THE MOON" in missions and "FLY TO MARS" in missions
-assert "GAME COINS" in rewards and "BEST GRADE" in rewards
+assert "%d coins" in rewards and "BEST GRADE" in rewards
 assert 'permissions/internet=false' in export
 assert 'spaceodyssey.missionpreview' in export, 'Isolated debug application ID prevents losing older local saves'
 print("PASS: three astronauts, piloted Moon/Mars lander, local saved checkpoint, virtual upgrades, grades and rewards")

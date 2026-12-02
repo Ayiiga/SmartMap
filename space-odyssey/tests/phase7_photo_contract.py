@@ -39,7 +39,7 @@ assert '"photo_earth_moon"' in state and '"photo_transfer_moon"' in state
 assert 'PHOTO_MISSION if planet == "moon" else TRANSFER' in state, "Moon transfer still uses primitive 3D scene"
 assert 'current_mission = "photo_transfer_moon"' in state, "Legacy saved Moon transfer not migrated"
 assert 'far_pan' in mission and '_eva_x / 100.0' in mission, "Moon EVA photo must move with player"
-assert 'ANDROID UI v3' in settings
+assert 'UI.menu_frame' in settings and 'Flight & display' in settings
 assert 'CenterContainer.new()' not in settings, "Settings still uses compressed layout"
 assert 'var row: VBoxContainer = _setting_row(' in settings
 assert "[node name=\"PhotoMission\" type=\"Control\"]" in scene
