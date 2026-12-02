@@ -1,5 +1,6 @@
 extends Control
 const UI = preload("res://scripts/ui/space_ui.gd")
+const Catalog = preload("res://scripts/core/expedition_catalog.gd")
 
 func _ready() -> void:
 	var col: VBoxContainer = _scroll_page()
@@ -59,11 +60,12 @@ func _ready() -> void:
 	col.add_child(UI.separator())
 	col.add_child(UI.label("PHOTOGRAPHIC PLANETARY EXPEDITIONS", 24, UI.ACCENT))
 	col.add_child(UI.label("Real NASA mission images · Interactive 2.5D navigation, scientific scans, repairs and rewards.", 16, UI.MUTED))
-	for body in ["mars", "europa", "jupiter", "saturn", "titan", "neptune"]:
-		var label: String = body.to_upper()
+	# Keep the original route buttons in the same campaign list and add the new routes.
+	for body: String in Catalog.DESTINATIONS:
+		var label: String = Catalog.title(body).to_upper()
 		var unlocked: bool = GameState.planet_unlocked(body)
 		var completed: bool = bool(GameState.completed_planets.get(body, false))
-		var activity: String = "LAND + SAMPLE" if body in ["mars", "europa", "titan"] else "ORBITAL PROBE + SCAN"
+		var activity: String = "LAND + SAMPLE" if body in Catalog.SURFACE_DESTINATIONS else "ORBITAL PROBE + SCAN"
 		var btn: Button = UI.button("%s: %s%s" % [label, activity, " ✓" if completed else ""])
 		btn.disabled = not unlocked
 		col.add_child(btn)
@@ -95,7 +97,10 @@ func _scroll_page() -> VBoxContainer:
 	return col
 
 func _start_auto_photo() -> void:
-	var next: String = GameState.next_photo_destination()
+	var next: String = GameState.next_campaign_destination()
+	if next.is_empty():
+		get_tree().change_scene_to_file("res://scenes/ui/expedition_log.tscn")
+		return
 	if next == "moon":
 		if bool(GameState.completed_planets.get("moon", false)):
 			_start_photo_eva()

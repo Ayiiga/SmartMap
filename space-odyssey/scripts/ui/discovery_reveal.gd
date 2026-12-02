@@ -35,6 +35,9 @@ func _ready() -> void:
 
 func show_discovery(target: String, index: int) -> void:
 	_image.texture = Catalog.texture(target, index)
-	_title.text = "NEW DISCOVERY\n" + str(Catalog.discovery(target, index)[0])
+	_title.text = "%s DISCOVERY\n%s" % [Catalog.rarity(index), Catalog.discovery(target, index)[0]]
+	_title.modulate = [Color.WHITE, Color("a6deff"), Color("e7aaff")][index]
+	modulate.a = 0.0
+	create_tween().tween_property(self, "modulate:a", 1.0, 0.2)
 	show()
 	_timer.start()

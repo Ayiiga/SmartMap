@@ -3,6 +3,10 @@ extends Control
 ## Real touch controls, simulated flight, checkpoints, EVA and GameState economy.
 ## Source photographs are bundled locally; camera motion comes from parallax and scale.
 const Flight = preload("res://scripts/flight/photo_flight.gd")
+const LaunchStack = preload("res://scripts/flight/launch_stack.gd")
+const MissionFlag = preload("res://scripts/world/mission_flag.gd")
+const MissionRange = preload("res://scripts/flight/mission_range.gd")
+const MissionRadio = preload("res://scripts/flight/mission_radio.gd")
 const SaveStore = preload("res://scripts/core/save_store.gd")
 const UI = preload("res://scripts/ui/space_ui.gd")
 const FLIGHT_STICK = preload("res://scripts/flight/flight_stick.gd")
@@ -52,6 +56,8 @@ var _hull: float = 100.0
 var _altitude: float = 0.0
 var _speed: float = 0.0
 var _distance: float = 0.0
+var _transfer_rate: float = 0.0
+var _payout: String = ""
 var _course_error: Vector2 = Vector2.ZERO
 var _course_burns: int = 0
 var _burn_flash: float = 0.0
@@ -65,13 +71,16 @@ var _comm_repaired: bool = false
 var _pause_page: String = "main"
 var _timer: float = 0.0
 var _last_saved: float = 0.0
+var _launch_stack := LaunchStack.new()
+var _mission_flag := MissionFlag.new()
+var _radio := MissionRadio.new()
+var _separated_at: float = -10.0
 var _ascent_stage: int = -1
 var _touchdown_display: float = 0.0
 var _notice_timer: float = 0.0
 var _parallax: TextureRect
 var _near_layer: TextureRect
 var _photo_ship: TextureRect
-var _plume: TextureRect
 var _destination: TextureRect
 var _avatar: TextureRect
 var _antenna: TextureRect
@@ -110,6 +119,7 @@ func _ready() -> void:
 	_camera_save_timer.wait_time = 0.35
 	add_child(_camera_save_timer)
 	_camera_save_timer.timeout.connect(GameState.save_local)
+	add_child(_radio)
 	_build_photo()
 	_build_interface()
 	if GameState.current_mission == "photo_fresh_launch":
@@ -133,6 +143,7 @@ func _ready() -> void:
 		_phase = "explore"
 		_running = false
 		_eva_x = 0.0
+		_flag_planted = _flag_planted or "Lunar Flag Explorer" in GameState.badges
 	_refresh_photo()
 	_refresh_interface()
 	GameState.current_mission = "photo_earth_moon"
@@ -153,10 +164,10 @@ func _build_photo() -> void:
 	_near_layer.modulate = Color(1, 1, 1, 0.10)
 	add_child(_near_layer)
 	_destination = _foreground(MOON_DISC)
-	_plume = _foreground(ROCKET_PLUME)
 	_transfer_plume = _foreground(ROCKET_PLUME)
 	_transfer_plume.modulate = Color(0.62, 0.83, 1.0, 0.9)
 	_photo_ship = _foreground(ROCKET_SPRITE)
+	add_child(_launch_stack)
 	_landing_plume = _foreground(ROCKET_PLUME)
 	_landing_plume.modulate = Color(0.57, 0.78, 1.0, 0.88)
 	_touchdown_dust = _foreground(TOUCHDOWN_DUST)
@@ -164,6 +175,7 @@ func _build_photo() -> void:
 	for i: int in range(SAMPLES.size()):
 		_rocks.append(_foreground(Catalog.texture("moon", i)))
 	_antenna = _foreground(EVA_ANTENNA)
+	add_child(_mission_flag)
 	_avatar = _foreground(EVA_AVATAR)
 	_marker = Label.new()
 	_marker.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -202,7 +214,6 @@ func _fit_photo() -> void:
 	_near_layer.size = view_size * maxf(1.10, 1.38 * zoom)
 	_photo_ship.size = Vector2(view_size.y * 0.62, view_size.y * 0.65) * zoom
 	_photo_ship.pivot_offset = _photo_ship.size * 0.5
-	_plume.size = Vector2(view_size.y * 0.15, view_size.y * 0.37) * zoom
 	_photo_ship.visible = _phase == "launch" or (_phase == "transfer" and mode != "cockpit")
 	_lander.visible = _phase in ["landing", "explore"]
 	_destination.visible = _phase == "transfer"
@@ -216,7 +227,6 @@ func _fit_photo() -> void:
 		rock.size = Vector2(view_size.y * 0.12, view_size.y * 0.12) * zoom
 	_avatar.size = Vector2(view_size.y * 0.44, view_size.y * 0.34) * zoom
 	_antenna.size = Vector2(view_size.y * 0.30, view_size.y * 0.28) * zoom
-	_plume.visible = _phase == "launch" and _running and _photo_ship.visible and not _paused
 	_transfer_plume.visible = _phase == "transfer" and _burn_flash > 0.0 and _running and _photo_ship.visible and not _paused
 	_landing_plume.visible = _phase == "landing" and _running and not _paused and _fuel > 0.0
 	_update_eva_art()
@@ -253,12 +263,8 @@ func _move_photo() -> void:
 	var apparent_size: float = v.y * lerpf(0.10, 0.70, pow(_distance / 100.0, 1.7))
 	_destination.size = Vector2(apparent_size, apparent_size)
 	_destination.position = Vector2(v.x * 0.70, v.y * 0.43) - _destination.size * 0.5 - _steer * 28.0
-	var engine_position: Vector2 = Vector2(0.0, _photo_ship.size.y * 0.49).rotated(_photo_ship.rotation)
-	var engine_flicker: float = sin(_timer * 37.0) * 0.07
-	_plume.position = _photo_ship.position + _photo_ship.pivot_offset + engine_position - Vector2(_plume.size.x * 0.5, 4.0)
-	_plume.pivot_offset = Vector2(_plume.size.x * 0.5, 0.0)
-	_plume.rotation = _photo_ship.rotation
-	_plume.scale.y = 0.85 + _throttle * 0.18 + engine_flicker
+	_launch_stack.update_view(_photo_ship, _ascent_stage, _timer - _separated_at, _running and not _paused, _throttle, _timer)
+	_mission_flag.place(v, 84.0, _eva_x, float(GameState.settings.get("camera_zoom", 1.0)))
 	var descent_progress: float = 1.0 - clampf(_altitude / 160.0, 0.0, 1.0)
 	var lander_x: float = ship_x if _phase == "landing" or _touchdown_display > 0.0 else 0.31 - _eva_x * 0.012
 	var lander_y: float = lerpf(0.30, 0.63, descent_progress) if _phase == "landing" or _touchdown_display > 0.0 else 0.68
@@ -328,9 +334,12 @@ func _update_ascent() -> void:
 	_ascent_stage = stage
 	_parallax.texture = Flight.ascent_texture(stage)
 	_parallax.modulate = Color.WHITE
-	if stage > 0:
+	if _running and stage > 0:
+		if stage >= 2:
+			_separated_at = _timer
 		_notice_message(Flight.STAGES[stage])
 		GameAudio.effect("stage")
+		_radio.announce("ascent_%d" % stage)
 
 func _eva_goal() -> float:
 	match _eva_mission:
@@ -349,6 +358,7 @@ func _eva_caption(goal: float) -> String:
 	return str(Catalog.discovery("moon", SAMPLES.find(goal))[0]).to_upper()
 
 func _update_eva_art() -> void:
+	_mission_flag.visible = _phase == "explore" and _flag_planted and _touchdown_display <= 0.0
 	_avatar.visible = _phase == "explore" and _touchdown_display <= 0.0
 	_avatar.texture = EVA_ROVER if _rover else EVA_AVATAR
 	for i: int in range(_rocks.size()):
@@ -380,6 +390,7 @@ func _build_interface() -> void:
 	_objective = UI.label("", 17, Color("e5efff"))
 	_objective.anchor_left = 0.29
 	_objective.anchor_right = 0.78
+	_objective.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_objective.offset_top = 15
 	_objective.offset_bottom = 75
 	_objective.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -387,6 +398,7 @@ func _build_interface() -> void:
 	_notice = UI.label("", 15, Color("ffe49e"))
 	_notice.anchor_left = 0.33
 	_notice.anchor_right = 0.73
+	_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_notice.offset_top = 70
 	_notice.offset_bottom = 105
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -568,7 +580,7 @@ func _physics_process(delta: float) -> void:
 	if _paused:
 		return
 	if _phase == "complete":
-		if _next_destination != "":
+		if not _transitioning:
 			_next_delay -= delta
 			if _next_delay <= 0.0:
 				_continue_campaign()
@@ -589,15 +601,16 @@ func _physics_process(delta: float) -> void:
 	# EVA walking and rover controls remain active after touchdown, even while
 	# rocket engines are off. The old guard unintentionally froze exploration.
 	if not _running and _phase != "explore":
+		_radio.set_thrust(0.0)
 		return
 	match _phase:
 		"launch":
-			var acceleration: float = _throttle * 92.0 + (13.0 if bool(GameState.settings.get("assisted_controls", true)) else 0.0) - 10.5
+			var acceleration: float = _throttle * (92.0 + 8.0 * (int(GameState.upgrades["engine"]) - 1)) + (13.0 if bool(GameState.settings.get("assisted_controls", true)) else 0.0) - 10.5
 			_speed = clampf(_speed + acceleration * delta, 0.0, 1850.0)
-			_altitude += _speed * delta * 6.0
+			_altitude = minf(MissionRange.ORBIT_ENTRY_M, _altitude + _speed * delta * 6.0)
 			_update_ascent()
 			_fuel = maxf(0.0, _fuel - delta * (_throttle * 0.34 + 0.02))
-			if _altitude >= 120000.0:
+			if _altitude >= MissionRange.ORBIT_ENTRY_M:
 				_complete_orbit()
 		"transfer":
 			_update_transfer(delta)
@@ -609,7 +622,7 @@ func _physics_process(delta: float) -> void:
 			_altitude = maxf(0.0, _altitude - _descent * delta)
 			_fuel = maxf(0.0, _fuel - delta * (_throttle * 0.16 + (0.3 if _braking else 0.0)))
 			if _altitude <= 0.0:
-				if _gear and _descent <= 7.0 and absf(_offset) <= (18.0 if assisted else 10.0):
+				if _gear and _descent <= 7.0 and absf(_offset) <= (18.0 if assisted else 10.0) + 2.0 * (int(GameState.upgrades["landing_gear"]) - 1):
 					_finish_landing()
 				else:
 					_fail_landing()
@@ -639,6 +652,13 @@ func _physics_process(delta: float) -> void:
 		GameAudio.effect("warning")
 		_notice_message("Out of propellant. Open Pause > Supplies.")
 		_save_checkpoint()
+	var thrust: float = 0.0
+	if _running:
+		match _phase:
+			"launch": thrust = _throttle
+			"transfer": thrust = 0.72 if _burn_flash > 0.0 else 0.18
+			"landing": thrust = 0.70 if _braking else 0.30
+	_radio.set_thrust(thrust)
 	_refresh_interface()
 	_last_saved += delta
 	if _last_saved >= 5.0:
@@ -651,15 +671,21 @@ func _update_transfer(delta: float) -> void:
 	_course_error = (_course_error + _steer * delta * 0.95).limit_length(1.0)
 	if assisted and _steer.length_squared() < 0.03:
 		_course_error = _course_error.move_toward(Vector2.ZERO, delta * 0.33)
+	var last_distance: float = _distance
 	var all_burns_complete: bool = _course_burns >= BURN_GATES.size()
 	var next_gate: float = 100.0 if all_burns_complete else BURN_GATES[_course_burns]
-	_distance = minf(next_gate, _distance + delta * lerpf(7.0, 4.0, _course_error.length()))
+	var desired_rate: float = lerpf(7.0, 4.0, _course_error.length()) * lerpf(0.50, 1.0, sin(PI * _distance / 100.0))
+	_transfer_rate = move_toward(_transfer_rate, desired_rate, delta * 12.0)
+	_distance = minf(next_gate, _distance + delta * _transfer_rate)
+	if not all_burns_complete and _distance >= next_gate:
+		_transfer_rate = 0.0
+	_report_transfer(last_distance)
 	if _fuel > 0.0:
 		var reward: String = _pickup_display.call("advance", "moon", _distance, _steer.x, delta)
 		if reward != "":
 			GameAudio.effect("scan")
 			_notice_message("Collected: " + reward)
-	_fuel = maxf(0.0, _fuel - delta * (0.035 + _course_error.length() * 0.08))
+	_fuel = maxf(0.0, _fuel - delta * (0.035 + _course_error.length() * 0.08) / (1.0 + 0.15 * (int(GameState.upgrades["fuel"]) - 1)))
 	if _distance >= 35.0 and _parallax.texture != DEEP_SPACE:
 		_near_layer.texture = _parallax.texture
 		_near_layer.modulate.a = 1.0
@@ -668,6 +694,12 @@ func _update_transfer(delta: float) -> void:
 		_course_correction()
 	if all_burns_complete and _distance >= 100.0:
 		_enter_landing()
+
+func _report_transfer(previous: float) -> void:
+	for mark: int in [25, 50, 75]:
+		if previous < mark and _distance >= mark:
+			_notice_message("Mission Control · %s" % MissionRange.route("moon", mark).replace("\n", " · "))
+			_radio.announce("moon_%d" % mark)
 
 func _course_correction() -> void:
 	if not _running:
@@ -692,7 +724,8 @@ func _course_correction() -> void:
 	_fuel -= 0.7
 	_burn_flash = 1.2
 	GameAudio.effect("stage")
-	_notice_message("Course correction %d/%d confirmed." % [_course_burns, BURN_GATES.size()])
+	if _notice_timer < 2.0:
+		_notice_message("Course correction %d/%d confirmed." % [_course_burns, BURN_GATES.size()])
 	_save_checkpoint()
 
 func _complete_orbit() -> void:
@@ -704,6 +737,7 @@ func _complete_orbit() -> void:
 	_course_error = Vector2(-0.50, -0.32)
 	_fuel = maxf(20.0, _fuel)
 	_notice_message("Earth orbit reached. Trans-lunar flight underway.")
+	_radio.announce("earth_orbit")
 	_refresh_photo()
 	_save_checkpoint()
 
@@ -716,6 +750,8 @@ func _enter_landing() -> void:
 	_throttle = 0.43
 	_offset = 12.0
 	_notice_message("Moon approach. Descent underway.")
+	_radio.announce("descent")
+	_radio.queue_sonification("moon")
 	_refresh_photo()
 	_save_checkpoint()
 
@@ -727,6 +763,7 @@ func _finish_landing() -> void:
 	GameState.award_landing("moon", _touchdown_grade, true)
 	GameAudio.effect("success")
 	_notice_message("Touchdown! First landing awards coins + science.")
+	_radio.announce("touchdown")
 	_refresh_photo()
 	_save_checkpoint()
 
@@ -752,6 +789,10 @@ func _main_action() -> void:
 			_running = not _running
 			if _running:
 				GameAudio.effect("launch")
+				if _phase == "launch" and _altitude < 1.0:
+					_radio.announce("liftoff")
+			else:
+				_radio.silence()
 			_notice_message("Flight active." if _running else "Flight controls paused.")
 		"explore":
 			_perform_eva_action()
@@ -801,6 +842,7 @@ func _perform_eva_action() -> void:
 			_flag_planted = true
 			GameAudio.effect("success")
 			_notice_message("Ghana flag raised! Return safely to the lander.")
+			_radio.announce("flag")
 		elif _flag_planted and _eva_x <= 9.0:
 			_reward_field_task("Lunar Flag Explorer", 125, 75)
 		else:
@@ -879,7 +921,7 @@ func _advance_lunar_task() -> void:
 	else:
 		_phase = "complete"
 		_running = false
-		GameState.record_expedition("moon", _touchdown_grade if not _touchdown_grade.is_empty() else "B", _fuel, _run_id)
+		_payout = GameState.record_expedition("moon", _touchdown_grade if not _touchdown_grade.is_empty() else "B", _fuel, _run_id)
 		_next_destination = GameState.prepare_campaign_next()
 		_next_delay = 3.0
 		_notice_message("Lunar campaign complete! Next: " + _next_destination.capitalize() if _next_destination != "" else "Campaign complete!")
@@ -919,7 +961,10 @@ func _count_samples() -> int:
 func _refresh_interface() -> void:
 	if _hud == null:
 		return
-	_plume.visible = _phase == "launch" and _running and _photo_ship.visible and not _paused
+	_launch_stack.visible = _phase == "launch"
+	_photo_ship.self_modulate.a = 0.0 if _phase == "launch" else 1.0
+	_launch_stack.powered = _running and not _paused and _fuel > 0.0
+	_launch_stack.queue_redraw()
 	_transfer_plume.visible = _phase == "transfer" and _burn_flash > 0.0 and _running and _photo_ship.visible and not _paused
 	_landing_plume.visible = _phase == "landing" and _running and not _paused and _fuel > 0.0
 	_update_eva_art()
@@ -930,20 +975,20 @@ func _refresh_interface() -> void:
 	_marker.visible = _phase == "landing" or (_phase == "explore" and _touchdown_display <= 0.0)
 	match _phase:
 		"launch":
-			_hud.text = "EARTH LAUNCH\nALT %d m · SPD %d m/s\nFUEL %d%%" % [int(_altitude), int(_speed), int(_fuel)]
+			_hud.text = "EARTH LAUNCH\n%s\nVEL %.0f m/s\nFUEL %d%%" % [MissionRange.ascent(_altitude), _speed if _running and not _paused else 0.0, int(_fuel)]
 			_objective.text = "%s · %s" % [Flight.STAGES[clampi(_ascent_stage, 0, 3)], "Steer the rocket" if _running else "Ignite to launch"]
 			if _altitude <= 0.0 and not _running:
 				_objective.text = "MOON BRIEFING · LAND AND LOG THREE DISCOVERIES"
 			_action.text = "PAUSE FLIGHT" if _running else ("IGNITE ▶" if _altitude < 1.0 else "RESUME FLIGHT ▶")
 			_secondary.text = "THRUST +"
 		"transfer":
-			_hud.text = "MOON TRANSFER\nRANGE %d%%\nBURNS %d/%d\nFUEL %d%%\nCOINS %d\n%s" % [int(_distance), _course_burns, BURN_GATES.size(), int(_fuel), GameState.coins, GameState.flight_tally("moon", 4)]
+			_hud.text = "MOON · SIMULATED ROUTE\n%s\nBURNS %d/%d  ·  FUEL %d%%\nCOINS %d\n%s" % [MissionRange.transfer_telemetry("moon", _distance, _transfer_rate if _running and not _paused else 0.0, not _running or _paused or _transfer_rate < 0.01), _course_burns, BURN_GATES.size(), int(_fuel), GameState.coins, GameState.flight_tally("moon", 4)]
 			var window_open: bool = _course_burns < BURN_GATES.size() and _distance >= BURN_GATES[_course_burns] - 8.0
 			_objective.text = "COAST TO THE MOON" if not window_open else ("BURN WINDOW · COURSE ALIGNED" if _course_error.length() <= ALIGNMENT else "BURN WINDOW · CENTER THE CUE")
 			_action.text = "PAUSE FLIGHT" if _running else "RESUME TRANSFER ▶"
 			_secondary.text = "CORRECT COURSE"
 		"landing":
-			_hud.text = "MOON LANDING\nHEIGHT %d m · DESCENT %.1f m/s\nFUEL %d%% · OFFSET %d m" % [int(_altitude), _descent, int(_fuel), int(_offset)]
+			_hud.text = "MOON LANDING\n%s\nDESCENT %.1f m/s\nFUEL %d%% · OFFSET %d m" % [MissionRange.local_range(_altitude, 160), _descent, int(_fuel), int(_offset)]
 			_objective.text = "GUIDED DESCENT · Release stick to center" if bool(GameState.settings.get("assisted_controls", true)) else "MANUAL DESCENT · Steer, brake and deploy gear"
 			_marker.text = "◎  LANDING ZONE"
 			_action.text = "PAUSE DESCENT" if _running else "RESUME DESCENT ▶"
@@ -970,6 +1015,8 @@ func _refresh_interface() -> void:
 			_secondary.text = "EXIT ROVER" if _rover else "ENTER ROVER"
 		"complete":
 			_hud.text = "MISSION COMPLETE ✓\nGRADE %s · FUEL %d%%\n%d NEW DISCOVERIES\n%s" % [_touchdown_grade if not _touchdown_grade.is_empty() else "B", int(_fuel), _attempt_discoveries, GameState.flight_tally("moon", 4)]
+			if not _payout.is_empty():
+				_notice.text = _payout
 			_objective.text = "NEXT: " + _next_destination.to_upper() if _next_destination != "" else "CAMPAIGN COMPLETE"
 			_action.text = "CONTINUE ▶" if _next_destination != "" else "MISSION CONTROL ▶"
 			_secondary.text = "MAIN MENU"
@@ -986,6 +1033,8 @@ func _notice_message(message: String) -> void:
 
 func _toggle_pause() -> void:
 	_paused = not _paused
+	if _paused:
+		_radio.silence()
 	_reset_flight_input()
 	_flush_camera_settings()
 	_pause_dialog.visible = _paused
@@ -1136,6 +1185,7 @@ func _notification(what: int) -> void:
 		if not _paused:
 			_toggle_pause()
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_radio.silence()
 		_reset_flight_input()
 		_flush_camera_settings()
 		if is_instance_valid(_flight_stick):

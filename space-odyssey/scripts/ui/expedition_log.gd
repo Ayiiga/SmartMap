@@ -18,7 +18,7 @@ func _ready() -> void:
 	back.pressed.connect(func() -> void: get_tree().change_scene_to_file(GameState.MENU))
 	column.add_child(back)
 	column.add_child(UI.label("EXPEDITION LOG", 34, UI.ACCENT))
-	column.add_child(UI.label("%d/%d DISCOVERIES  ·  SAVED OFFLINE" % [GameState.discoveries.size(), Catalog.RECORDS.size() * 3], 18, UI.MUTED))
+	column.add_child(UI.label("%d XP · %d/%d DISCOVERIES" % [GameState.expedition_xp(), GameState.discoveries.size(), Catalog.RECORDS.size() * 3], 18, UI.MUTED))
 	_add_destination(column, "moon")
 	for target: String in Catalog.DESTINATIONS:
 		_add_destination(column, target)
@@ -40,10 +40,13 @@ func _add_destination(column: VBoxContainer, target: String) -> void:
 	heading.add_child(action)
 	action.pressed.connect(_open_destination.bind(target, active, completed and not saved_route))
 	if not unlocked:
-		column.add_child(UI.label("Unlock after the Neptune expedition." if target in ["ceres", "kuiper"] else "Continue the campaign to unlock.", 16, UI.MUTED))
+		column.add_child(UI.label("Unlock after the Neptune expedition." if target in ["ceres", "pluto", "kuiper"] else ("Complete Pluto and the Kuiper Belt." if target == "arrokoth" else "Continue the campaign to unlock."), 16, UI.MUTED))
 		return
+	var medal: int = clampi(int(record.get("medal", 0)), 0, 3)
+	if medal > 0:
+		column.add_child(UI.label("%s MEDAL · %d XP" % [["", "BRONZE", "SILVER", "GOLD"][medal], int(record.get("xp", 0))], 18, Color("f5c768")))
 	var goal: String = "Replay goal · Finish with 85% fuel." if float(record.get("fuel", 0.0)) < 85.0 else "Fuel goal achieved · Aim for grade A and complete the collection."
-	if target in ["moon", "mars", "europa", "titan", "ceres"] and str(record.get("grade", "")) != "A":
+	if target in Catalog.SURFACE_DESTINATIONS and str(record.get("grade", "")) != "A":
 		goal += " Try a softer landing for grade A."
 	column.add_child(UI.label("Best grade %s  ·  Best fuel %.0f%%  ·  %d completed flights\n%s" % [str(record.get("grade", "—")), float(record.get("fuel", 0.0)), int(record.get("flights", 0)), goal], 17, UI.MUTED))
 	for index: int in range(3):
@@ -58,7 +61,7 @@ func _add_destination(column: VBoxContainer, target: String) -> void:
 		image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		image.custom_minimum_size = Vector2(70, 62)
 		row.add_child(image)
-		var description := UI.label("%s\n%s" % [specimen[0], specimen[2] if discovered else "Undiscovered · " + str(specimen[1]).to_lower()], 17, UI.FG if discovered else UI.MUTED)
+		var description := UI.label("%s · %s\n%s" % [specimen[0], Catalog.rarity(index), specimen[2] if discovered else "Undiscovered · " + str(specimen[1]).to_lower()], 17, UI.FG if discovered else UI.MUTED)
 		description.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(description)
 

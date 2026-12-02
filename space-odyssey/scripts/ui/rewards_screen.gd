@@ -14,7 +14,7 @@ func _ready() -> void:
 	margins.add_child(root)
 	root.add_child(UI.label("ODYSSEY AWARDS  ·  YOUR SPACE JOURNEY", 35, Color("f5c768")))
 	root.add_child(UI.label("Coins and prizes are game-only rewards. No real money or cash withdrawals.", 17, UI.MUTED))
-	var balance: Label = UI.label("GAME COINS: %d     SCIENCE: %d" % [GameState.coins, GameState.science_points], 24, UI.ACCENT)
+	var balance: Label = UI.label("GAME COINS: %d     SCIENCE: %d     XP: %d" % [GameState.coins, GameState.science_points, GameState.expedition_xp()], 24, UI.ACCENT)
 	root.add_child(balance)
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL

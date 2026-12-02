@@ -8,6 +8,10 @@ var _lane: float = 0.0
 var _target_index: int = -1
 var _progress: float = 0.0
 var _claimed_before: bool = false
+var _orbital: bool = false
+var _target: String = ""
+
+const MissionRange = preload("res://scripts/flight/mission_range.gd")
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -15,6 +19,8 @@ func _ready() -> void:
 	hide()
 
 func advance(target: String, progress: float, axis: float, delta: float, orbital: bool = false) -> String:
+	_orbital = orbital
+	_target = target
 	_lane = move_toward(_lane, clampf(axis, -1.0, 1.0), delta * 3.0)
 	_progress = progress
 	_target_index = -1
@@ -30,7 +36,7 @@ func advance(target: String, progress: float, axis: float, delta: float, orbital
 		return ""
 	var index: int = _target_index
 	_claimed_before = GameState.flight_pickups.has("%s:%d" % [target, index])
-	if absf(progress - GATES[index]) <= 5.0 and absf(_lane - LANES[index]) <= 0.27:
+	if absf(progress - GATES[index]) <= 5.0 and (orbital or absf(_lane - LANES[index]) <= 0.34):
 		if GameState.claim_flight_pickup(target, index):
 			_target_index = -1
 			return "BEACON LOGGED" if _claimed_before else TITLES[index]
@@ -42,7 +48,7 @@ func _draw() -> void:
 	var index: int = _target_index
 	var color: Color = COLORS[index]
 	var gap: float = GATES[index] - _progress
-	var beacon := Vector2(size.x * (0.5 + LANES[index] * 0.30), size.y * lerpf(0.27, 0.58, 1.0 - clampf(absf(gap) / 28.0, 0.0, 1.0)))
+	var beacon := Vector2(size.x * (0.5 if _orbital else 0.5 + LANES[index] * 0.30), size.y * lerpf(0.27, 0.58, 1.0 - clampf(absf(gap) / 28.0, 0.0, 1.0)))
 	var active: bool = absf(gap) <= 5.0
 	var radius: float = 30.0 if active else 23.0
 	draw_circle(beacon, radius + 8.0, Color(0.015, 0.055, 0.12, 0.87))
@@ -50,8 +56,10 @@ func _draw() -> void:
 	var glyph: String = ["¢", "F", "¢", "S", "¢", "S"][index]
 	draw_string(ThemeDB.fallback_font, beacon + Vector2(-radius, 9), glyph, HORIZONTAL_ALIGNMENT_CENTER, radius * 2.0, 27, color)
 	var direction: String = "STEER LEFT" if LANES[index] < 0.0 else "STEER RIGHT"
-	if gap < -5.0:
-		direction = "↶ RETURN TO BEACON"
+	if _orbital:
+		direction = "FLY FORWARD" if gap >= 0.0 else "FLY BACK"
+		var km: int = roundi(absf(gap) * MissionRange.FLYBY_KM[_target] / 100.0)
+		direction += " · %s km" % MissionRange.grouped(km)
 	var title: String = "%s  ·  %s" % ["REPLAY BEACON" if _claimed_before else TITLES[index], direction]
 	var font: Font = ThemeDB.fallback_font
 	var width: float = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 22.0

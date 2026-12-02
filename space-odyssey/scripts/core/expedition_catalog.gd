@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local discovery catalog. Negative image cells use the orbital survey emblem.
-const DESTINATIONS: Array[String] = ["mars", "europa", "jupiter", "saturn", "titan", "neptune", "ceres", "kuiper"]
+const DESTINATIONS: Array[String] = ["mars", "mercury", "venus", "europa", "jupiter", "saturn", "titan", "uranus", "neptune", "ceres", "pluto", "kuiper", "arrokoth"]
+const SURFACE_DESTINATIONS: Array[String] = ["moon", "mars", "europa", "titan", "ceres"]
 const RECORDS: Dictionary = {
 	"moon": [
 		["Lunar basalt", "USE TONGS", "Dark lava rock records ancient volcanic activity.", 0],
@@ -21,6 +22,31 @@ const RECORDS: Dictionary = {
 		["Amber dune grains", "SCOOP DUNE", "Titan's dunes contain organic-rich grains.", 8],
 		["Lake sample", "DEPLOY PROBE", "Titan's lakes contain liquid hydrocarbons.", 9],
 		["Shoreline survey", "MAP SHORE", "Mapping a shore helps track where liquid meets solid ground.", -1],
+	],
+	"mercury": [
+		["Caloris basin mosaic", "IMAGE BASIN", "Impact ejecta and later volcanic plains tell different parts of the basin’s history.", -1],
+		["Scarp profile", "MAP SCARP", "Long scarps formed as Mercury’s interior cooled and contracted.", -1],
+		["Polar radar survey", "SCAN POLAR CRATERS", "Permanently shadowed craters hold water ice.", -1],
+	],
+	"venus": [
+		["Cloud circulation map", "TRACK CLOUDS", "Cloud tracking reveals how quickly the atmosphere circulates.", -1],
+		["Volcanic radar map", "SCAN VOLCANIC PLAIN", "Radar can map the surface beneath the cloud cover.", -1],
+		["Sulfur dioxide spectrum", "READ SPECTRUM", "Spectroscopy can help trace sulfur dioxide above the clouds.", -1],
+	],
+	"uranus": [
+		["Tilted pole mosaic", "IMAGE POLE", "Uranus rotates with its axis tipped close to the plane of its orbit.", -1],
+		["Dark ring profile", "SCAN RINGS", "The narrow rings can be mapped as they pass in front of stars.", -1],
+		["Methane absorption scan", "READ SPECTRUM", "Methane absorption contributes to the blue-green appearance.", -1],
+	],
+	"pluto": [
+		["Sputnik Planitia mosaic", "MAP ICE PLAIN", "Nitrogen ice fills a broad basin within Pluto’s bright heart.", -1],
+		["Layered haze profile", "IMAGE LIMB", "Backlighting reveals layers high above the surface.", -1],
+		["Water-ice mountain survey", "SCAN MOUNTAINS", "Water ice can act as solid bedrock at Pluto’s temperatures.", -1],
+	],
+	"arrokoth": [
+		["Contact binary mosaic", "IMAGE LOBES", "Arrokoth’s two lobes make it a contact binary.", -1],
+		["Neck reflectance map", "SCAN NECK", "The brighter neck joins the two lobes.", -1],
+		["Methanol ice spectrum", "READ SPECTRUM", "New Horizons observed spectral evidence for methanol on Arrokoth.", -1],
 	],
 	"jupiter": [
 		["Cloud belt mosaic", "IMAGE BELT", "Cloud bands trace circulation in Jupiter's atmosphere.", -1],
@@ -55,9 +81,15 @@ static func title(target: String) -> String:
 static func discovery(target: String, index: int) -> Array:
 	return RECORDS[target][index]
 
+static func rarity(index: int) -> String:
+	return ["COMMON", "UNCOMMON", "RARE"][index]
+
 static func texture(target: String, index: int) -> Texture2D:
 	var cell: int = int(discovery(target, index)[3])
 	if cell < 0:
+		var scan_image: String = "res://assets/textures/nasa-%s.webp" % target
+		if ResourceLoader.exists(scan_image):
+			return load(scan_image) as Texture2D
 		return load("res://assets/textures/gigaorbit-icon.webp") as Texture2D
 	var sheet: Texture2D = load("res://assets/textures/expedition-specimens.webp") as Texture2D
 	var tile: Vector2 = sheet.get_size() / Vector2(4, 3)

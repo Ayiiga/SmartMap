@@ -37,3 +37,11 @@ jobs:
           godot --headless --editor --path . --quit > /tmp/gigaorbit-photo-import.log 2>&1 || { cat /tmp/gigaorbit-photo-import.log; exit 1; }
           cat /tmp/gigaorbit-photo-import.log
           if grep -Eiq 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/gigaorbit-photo-import.log; then exit 1; fi
+
+      - name: Exercise launch, voice, flags and flyby rewards
+        working-directory: space-odyssey
+        shell: bash
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          timeout 45s godot --headless --path . res://tests/flight_feedback_smoke.tscn

@@ -7,6 +7,7 @@ The listed JPEG/PNG files are imagery sourced from NASA mission pages and bundle
 | nasa-mars-jezero.jpg | NASA/JPL-Caltech, Perseverance Rover | https://science.nasa.gov/resource/the-end-of-one-drive-by-perseverance-on-the-floor-of-jezero-crater/ | actual rover panorama, processed/cropped |
 | nasa-europa-galileo.jpg | NASA/JPL/USGS, Galileo | https://science.nasa.gov/photojournal/pj-dark-bands-on-europa/ | actual spacecraft mosaic |
 | nasa-jupiter-juno.jpg | NASA/JPL-Caltech/SwRI/MSSS, Juno | https://science.nasa.gov/photojournal/juno-on-jupiters-doorstep/ | actual spacecraft color image |
+| nasa-jupiter-juno-closeup.jpg | NASA/JPL-Caltech/SwRI/MSSS, enhanced by Kevin M. Gill (CC BY) | https://science.nasa.gov/photojournal/jupiter-marble/ | JunoCam close pass, enhanced color |
 | nasa-saturn-cassini.jpg | NASA/JPL-Caltech/Space Science Institute, Cassini | https://science.nasa.gov/photojournal/revealing-saturns-colors/ | actual spacecraft image |
 | nasa-titan-cassini.jpg | NASA/JPL-Caltech/Space Science Institute, Cassini | https://science.nasa.gov/photojournal/titan-up-front/ | actual spacecraft image |
 | nasa-neptune-voyager.jpg | NASA/JPL-Caltech, Voyager 2 | https://science.nasa.gov/photojournal/neptune-full-disk/ | actual spacecraft image |
@@ -25,3 +26,15 @@ for gameplay. The Europa and Titan scenes are artistic reconstructions.
 The crewed Moon rover and lunar sample sprites are generated gameplay artwork.
 
 The heavy-lift rocket, stratosphere, deep-space starfield and lunar dust were generated for the photographic campaign.
+
+## Extended flyby imagery
+
+The game crops and downscales these images for offline approach and survey views.
+
+| Bundled file | Credit | NASA image |
+|---|---|---|
+| nasa-mercury.webp | NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie Institution of Washington | [PIA10398](https://science.nasa.gov/photojournal/mercury-shows-its-true-colors/) |
+| nasa-venus.webp | NASA/JPL-Caltech | [PIA23791](https://science.nasa.gov/photojournal/venus-from-mariner-10/) |
+| nasa-uranus.webp | NASA/JPL-Caltech | [PIA18182](https://science.nasa.gov/photojournal/uranus-as-seen-by-nasas-voyager-2/) |
+| nasa-pluto.webp | NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute | [PIA19857](https://science.nasa.gov/photojournal/pluto-in-true-color/) |
+| nasa-arrokoth.webp | NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute/Roman Tkachenko | [New Horizons enhanced-color composite](https://science.nasa.gov/resource/enhanced-color-composite-image-of-kuiper-belt-object-arrokoth-2014-mu69/) |

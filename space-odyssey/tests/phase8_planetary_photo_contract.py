@@ -23,7 +23,7 @@ for body, filename in names.items():
     assert filename in ledger and "NASA" in ledger
     assert f'"{body}"' in world
     assert f'"{body}"' in state or body in ("europa", "jupiter", "saturn", "titan", "neptune")
-    assert f'"{body}"' in menu
+    assert "in Catalog.DESTINATIONS" in menu
 assert 'res://scripts/world/photo_expedition.gd' in scene
 for fn in ("_make_photo", "_move_background", "_main_action", "_secondary_action",
            "_interact", "_complete", "_refuel", "_repair", "_save", "_restore", "_cycle_camera", "_zoom"):
