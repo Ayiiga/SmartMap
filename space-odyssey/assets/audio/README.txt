@@ -12,3 +12,5 @@ https://nssdc.gsfc.nasa.gov/planetary/factsheet/joviansatfact.html
 https://nssdc.gsfc.nasa.gov/planetary/factsheet/saturniansatfact.html
 https://nssdc.gsfc.nasa.gov/planetary/factsheet/asteroidfact.html
 https://science.nasa.gov/solar-system/kuiper-belt/arrokoth-2014-mu69/
+
+The additional moon flybys share bundled Flite quarter, halfway and final-quarter calls.

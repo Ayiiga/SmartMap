@@ -40,6 +40,10 @@ func _add_destination(column: VBoxContainer, target: String) -> void:
 	heading.add_child(action)
 	action.pressed.connect(_open_destination.bind(target, active, completed and not saved_route))
 	if not unlocked:
+		if Catalog.FLYBY_PREREQUISITES.has(target):
+			var requirement: String = Catalog.title(Catalog.FLYBY_PREREQUISITES[target])
+			column.add_child(UI.label("Complete the %s expedition to unlock." % requirement, 16, UI.MUTED))
+			return
 		column.add_child(UI.label("Unlock after the Neptune expedition." if target in ["ceres", "pluto", "kuiper"] else ("Complete Pluto and the Kuiper Belt." if target == "arrokoth" else "Continue the campaign to unlock."), 16, UI.MUTED))
 		return
 	var medal: int = clampi(int(record.get("medal", 0)), 0, 3)

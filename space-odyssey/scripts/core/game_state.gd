@@ -91,6 +91,9 @@ func planet_unlocked(planet: String) -> bool:
 		return "Photo Explorer: Neptune" in badges
 	if planet == "arrokoth":
 		return "Photo Explorer: Kuiper Belt" in badges and "Photo Explorer: Pluto" in badges
+	if Expedition.FLYBY_PREREQUISITES.has(planet):
+		var prior: String = Expedition.FLYBY_PREREQUISITES[planet]
+		return ("Photo Explorer: " + Expedition.title(prior)) in badges
 	return false
 
 func can_upgrade(part: String) -> bool:

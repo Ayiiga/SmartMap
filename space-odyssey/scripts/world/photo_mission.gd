@@ -2,6 +2,7 @@ extends Control
 ## GigaOrbit photograph-led 2.5D Earth-to-Moon mission.
 ## Real touch controls, simulated flight, checkpoints, EVA and GameState economy.
 ## Source photographs are bundled locally; camera motion comes from parallax and scale.
+const Message = preload("res://scripts/ui/flight_message.gd")
 const Flight = preload("res://scripts/flight/photo_flight.gd")
 const LaunchStack = preload("res://scripts/flight/launch_stack.gd")
 const MissionFlag = preload("res://scripts/world/mission_flag.gd")
@@ -90,7 +91,8 @@ var _transfer_plume: TextureRect
 var _course_display: Control
 var _pickup_display: Control
 var _next_destination: String = ""
-var _next_delay: float = 3.0
+var _next_delay: float = Message.COMPLETION_SECONDS
+var _flight_message: Message
 var _transitioning: bool = false
 var _landing_plume: TextureRect
 var _reveal: PanelContainer
@@ -144,6 +146,8 @@ func _ready() -> void:
 		_running = false
 		_eva_x = 0.0
 		_flag_planted = _flag_planted or "Lunar Flag Explorer" in GameState.badges
+	if _phase == "launch" and _altitude < 1.0:
+		_flight_message.brief("moon")
 	_refresh_photo()
 	_refresh_interface()
 	GameState.current_mission = "photo_earth_moon"
@@ -403,6 +407,8 @@ func _build_interface() -> void:
 	_notice.offset_bottom = 105
 	_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_control_root.add_child(_notice)
+	_flight_message = Message.new()
+	_control_root.add_child(_flight_message)
 	var pause: Button = UI.button("Ⅱ  PAUSE")
 	pause.anchor_left = 1.0
 	pause.anchor_right = 1.0
@@ -763,6 +769,7 @@ func _finish_landing() -> void:
 	GameState.award_landing("moon", _touchdown_grade, true)
 	GameAudio.effect("success")
 	_notice_message("Touchdown! First landing awards coins + science.")
+	_flight_message.celebrate_arrival("moon", true)
 	_radio.announce("touchdown")
 	_refresh_photo()
 	_save_checkpoint()
@@ -790,6 +797,7 @@ func _main_action() -> void:
 			if _running:
 				GameAudio.effect("launch")
 				if _phase == "launch" and _altitude < 1.0:
+					_flight_message.dismiss_briefing()
 					_radio.announce("liftoff")
 			else:
 				_radio.silence()
@@ -923,7 +931,9 @@ func _advance_lunar_task() -> void:
 		_running = false
 		_payout = GameState.record_expedition("moon", _touchdown_grade if not _touchdown_grade.is_empty() else "B", _fuel, _run_id)
 		_next_destination = GameState.prepare_campaign_next()
-		_next_delay = 3.0
+		_next_delay = Message.COMPLETION_SECONDS
+		GameAudio.effect("success")
+		_flight_message.celebrate_completion("moon")
 		_notice_message("Lunar campaign complete! Next: " + _next_destination.capitalize() if _next_destination != "" else "Campaign complete!")
 		_clear_checkpoint()
 	_refresh_interface()
@@ -978,7 +988,7 @@ func _refresh_interface() -> void:
 			_hud.text = "EARTH LAUNCH\n%s\nVEL %.0f m/s\nFUEL %d%%" % [MissionRange.ascent(_altitude), _speed if _running and not _paused else 0.0, int(_fuel)]
 			_objective.text = "%s · %s" % [Flight.STAGES[clampi(_ascent_stage, 0, 3)], "Steer the rocket" if _running else "Ignite to launch"]
 			if _altitude <= 0.0 and not _running:
-				_objective.text = "MOON BRIEFING · LAND AND LOG THREE DISCOVERIES"
+				_objective.text = ""
 			_action.text = "PAUSE FLIGHT" if _running else ("IGNITE ▶" if _altitude < 1.0 else "RESUME FLIGHT ▶")
 			_secondary.text = "THRUST +"
 		"transfer":

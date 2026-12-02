@@ -2,6 +2,7 @@ extends Node
 ## Real scene startup smoke test. Run as a main-scene override so autoloads exist.
 ## This is not a physical Android touchscreen or rendering quality test.
 const Catalog = preload("res://scripts/core/expedition_catalog.gd")
+const MissionRange = preload("res://scripts/flight/mission_range.gd")
 
 var failures: Array[String] = []
 
@@ -9,6 +10,9 @@ func _ready() -> void:
 	call_deferred("_run")
 
 func _run() -> void:
+	for body: String in Catalog.FLYBY_PREREQUISITES:
+		if GameState.planet_unlocked(body):
+			failures.append("Flyby started unlocked: " + body)
 	GameState.coins = 2000
 	GameState.flight_complete = true
 	GameState.flight_rewards_claimed = true
@@ -46,7 +50,7 @@ func _run() -> void:
 	for failure: String in failures:
 		push_error(failure)
 	if failures.is_empty():
-		print("PASS: Main menu, crew, touch controls, all fourteen photo expeditions, orbital pickups and offline discovery records")
+		print("PASS: Main menu, crew, touch controls, all %d photo expeditions, route briefings, celebrations and offline discovery records" % Catalog.RECORDS.size())
 		get_tree().quit(0)
 	else:
 		get_tree().quit(1)
@@ -128,8 +132,6 @@ func _probe(path: String, screen: String) -> void:
 				node.call("_interact")
 				if not GameState.moon_eva_complete:
 					failures.append("Moon EVA sample return did not award completion")
-		"photo_mission", "mars_photo", "europa_photo", "titan_photo", "jupiter_photo", "saturn_photo", "neptune_photo", "ceres_photo", "kuiper_photo", "mercury_photo", "venus_photo", "uranus_photo", "pluto_photo", "arrokoth_photo":
-			await _flight_and_surface(node, screen)
 		"planet_landing":
 			_expect_button(node, "BRAKE", screen)
 			_expect_button(node, "FUEL +35", screen)
@@ -150,6 +152,8 @@ func _probe(path: String, screen: String) -> void:
 				throttle.pressed.emit()
 				if float(sim2.get("throttle")) <= before:
 					failures.append("Brake/thrust button failed to increase engine throttle")
+	if screen == "photo_mission" or screen.ends_with("_photo"):
+		await _flight_and_surface(node, screen)
 	get_tree().paused = false
 	node.queue_free()
 	await get_tree().process_frame
@@ -167,6 +171,14 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 	if scene.get("_phase") != "launch" or "IGNITE" not in action.text:
 		failures.append("%s did not start at the Earth launchpad" % screen)
 		return
+	var message: Control = scene.get("_flight_message")
+	var headline: Label = message.get("_headline")
+	var detail: Label = message.get("_detail")
+	var target: String = "moon" if moon else screen.trim_suffix("_photo")
+	var name_upper: String = Catalog.title(target).to_upper()
+	var km: String = MissionRange.grouped(MissionRange.ROUTE_KM[target])
+	if not message.visible or headline.text != "EARTH TO " + name_upper or km + " km to cover" not in detail.text:
+		failures.append("%s did not brief the route and expected distance before ignition" % screen)
 	_touch(0, action.get_global_rect().get_center(), true)
 	var emulated := InputEventMouseButton.new()
 	emulated.device = InputEvent.DEVICE_ID_EMULATION
@@ -175,7 +187,7 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 	emulated.position = action.get_global_rect().get_center()
 	get_viewport().push_input(emulated, true)
 	_touch(0, action.get_global_rect().get_center(), false)
-	if not bool(scene.get("_running")):
+	if not bool(scene.get("_running")) or message.visible:
 		failures.append("%s first touch did not ignite once" % screen)
 		return
 	var stages: Dictionary = {}
@@ -224,6 +236,8 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 	if scene.get("_phase") != "explore":
 		failures.append("%s did not reach its surface or orbit objective" % screen)
 		return
+	if not message.visible or "CONGRATULATIONS!" not in headline.text or Catalog.title(target) not in detail.text:
+		failures.append("%s did not celebrate arrival" % screen)
 	if screen == "jupiter_photo":
 		scene.set("_position", 35.0)
 		scene.set(axis_key, Vector2(0.65, 0.0))
@@ -304,6 +318,8 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 		failures.append("Mars completion did not schedule Mercury")
 	if scene.get("_phase") != "complete":
 		failures.append("%s could not complete its mission and return" % screen)
+	elif not message.visible or "CONGRATULATIONS!" not in headline.text or "mission complete" not in detail.text:
+		failures.append("%s did not celebrate completion" % screen)
 
 func _check_manual_transfer(scene: Node, tick: String) -> void:
 	GameState.settings["assisted_controls"] = false
