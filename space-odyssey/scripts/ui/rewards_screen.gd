@@ -18,10 +18,12 @@ func _ready() -> void:
 		details.add_child(box)
 		var row: HBoxContainer = UI.row()
 		box.add_child(row)
-		row.add_child(UI.label("%s   |   %s" % [title, status], 23, Color("f4c86a") if status in ["LANDED", "EARTH ORBIT COMPLETE"] else UI.MUTED))
-		row.add_child(UI.label("BEST GRADE  %s" % grade, 22, UI.ACCENT))
+		var result: Label = UI.label("%s   ·   %s" % [title, status], 21, Color("f4c86a") if status in ["LANDED", "EARTH ORBIT COMPLETE"] else UI.MUTED)
+		result.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(result)
+		row.add_child(UI.menu_caption("BEST GRADE  %s" % grade, 18, UI.ACCENT))
 		if planet != "earth":
-			row.add_child(UI.label("ATTEMPTS %d" % int(GameState.landing_attempts.get(planet, 0)), 17, UI.MUTED))
+			row.add_child(UI.menu_caption("ATTEMPTS %d" % int(GameState.landing_attempts.get(planet, 0)), 17, UI.MUTED))
 	details.add_child(UI.label("TROPHIES AND BADGES", 27, Color("f4c86a")))
 	if GameState.badges.is_empty():
 		details.add_child(UI.label("Finish Earth orbit, the Moon landing or Mars landing to earn your first trophy.", 18, UI.MUTED))

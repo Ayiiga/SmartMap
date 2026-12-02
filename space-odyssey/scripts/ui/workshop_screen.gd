@@ -15,7 +15,7 @@ var _fleet_buttons: Dictionary = {}
 func _ready() -> void:
 	var frame: Dictionary = UI.menu_frame(self, "Rocket Workshop", _back)
 	var content_col: VBoxContainer = frame["body"]
-	_balance = UI.label("", 17, Color("ffda89"))
+	_balance = UI.menu_caption("", 17, Color("ffda89"))
 	var header: HBoxContainer = frame["header"]
 	_balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(_balance)
@@ -31,10 +31,10 @@ func _ready() -> void:
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
 	design_col.add_child(grid)
-	grid.add_child(UI.label("Fuel tanks 1–3", 18))
+	grid.add_child(UI.menu_caption("Fuel tanks 1–3", 18))
 	_tanks = _spinner(1, 3, int(GameState.rocket_design.get("fuel_tanks", 1)))
 	grid.add_child(_tanks)
-	grid.add_child(UI.label("Solid boosters 0–2", 18))
+	grid.add_child(UI.menu_caption("Solid boosters 0–2", 18))
 	_boosters = _spinner(0, 2, int(GameState.rocket_design.get("boosters", 0)))
 	grid.add_child(_boosters)
 	_summary = UI.label("", 17, UI.MUTED)
@@ -81,7 +81,7 @@ func _add_supplies(content_col: VBoxContainer) -> void:
 
 func _add_fleet(content_col: VBoxContainer) -> void:
 	content_col.add_child(UI.label("ROCKET FLEET", 24, Color("f5ca6a")))
-	var grid: GridContainer = UI.menu_grid(content_col, 2, 430)
+	var grid: GridContainer = UI.menu_grid(content_col, 2, 420)
 	for id: String in Fleet.IDS:
 		var model: Dictionary = Fleet.entry(id)
 		var card: PanelContainer = UI.panel()

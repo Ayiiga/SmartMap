@@ -12,7 +12,7 @@ var _recruitment_message: Label
 func _ready() -> void:
 	var frame: Dictionary = UI.menu_frame(self, "Astronauts", _back)
 	var header: HBoxContainer = frame["header"]
-	_wallet = UI.label("", 18, Color("ffda89"))
+	_wallet = UI.menu_caption("", 18, Color("ffda89"))
 	_wallet.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	header.add_child(_wallet)
 
@@ -20,7 +20,7 @@ func _ready() -> void:
 	var hint: Label = UI.label("Select one astronaut for each role.", 17, UI.MUTED)
 	columns.add_child(hint)
 	for role: String in Crew.GROUPS:
-		columns.add_child(UI.label(role, 23, UI.ACCENT))
+		columns.add_child(UI.menu_caption(role, 23, UI.ACCENT))
 		var grid: GridContainer = UI.menu_grid(columns, 5, 190)
 		for crew_id: String in Crew.members(role):
 			_add_astronaut(grid, role, crew_id)
@@ -54,7 +54,7 @@ func _add_astronaut(grid: GridContainer, role: String, crew_id: String) -> void:
 	panel.add_child(stack)
 	var portrait: TextureRect = UI.menu_image(Crew.portrait(crew_id), Vector2(100, 105))
 	stack.add_child(portrait)
-	var name: Label = UI.label(str(profile["name"]), 19)
+	var name: Label = UI.menu_caption(str(profile["name"]), 19)
 	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	stack.add_child(name)
 	var button: Button = UI.button("")

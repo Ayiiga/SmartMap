@@ -13,7 +13,7 @@ func _ready() -> void:
 	var wordmark: TextureRect = UI.menu_image(preload("res://assets/textures/gigaorbit-wordmark.webp"), Vector2(218, 48))
 	wordmark.name = "GigaOrbitWordmark"
 	header.add_child(wordmark)
-	var balance: Label = UI.label("%d coins   ·   %d science   ·   %d badges" % [GameState.coins, GameState.science_points, GameState.badges.size()], 18, GOLD)
+	var balance: Label = UI.menu_caption("%d coins   ·   %d science   ·   %d badges" % [GameState.coins, GameState.science_points, GameState.badges.size()], 18, GOLD)
 	balance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -25,7 +25,7 @@ func _ready() -> void:
 	_add_crew(setup)
 	_add_rocket(setup)
 	_add_settings(setup)
-	content.add_child(UI.label("Explore GigaOrbit", 23))
+	content.add_child(UI.menu_caption("Explore GigaOrbit", 23))
 	var navigation: GridContainer = UI.menu_grid(content, 3, 275)
 	_add_action(navigation, "Missions & Planets", _open.bind("missions_screen"))
 	_add_action(navigation, "Expedition log", _open.bind("expedition_log"))
@@ -55,10 +55,10 @@ func _add_launch_panel(content: VBoxContainer) -> void:
 	var launch_content := VBoxContainer.new()
 	launch_content.add_theme_constant_override("separation", 8)
 	launch_panel.add_child(launch_content)
-	launch_content.add_child(UI.label("Aboard Mission Control", 18, GOLD))
+	launch_content.add_child(UI.menu_caption("Mission Control", 18, GOLD))
 	var next_target: String = GameState.next_campaign_destination()
 	var destination: String = "Choose your next expedition" if next_target.is_empty() else "Next expedition · %s" % GameState.Expedition.title(next_target)
-	launch_content.add_child(UI.label(destination, 34))
+	launch_content.add_child(UI.menu_caption(destination, 34))
 
 	if GameState.can_continue():
 		var resume_caption: String = "Open expedition log" if GameState.current_mission == "expedition_log" else "Resume flight"
@@ -77,7 +77,7 @@ func _add_crew(grid: GridContainer) -> void:
 		member.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		crew_row.add_child(member)
 		member.add_child(UI.menu_image(Crew.portrait(crew_id), Vector2(52, 52)))
-		var callsign: Label = UI.label(str(Crew.profile_for(crew_id)["name"]), 15, UI.MUTED)
+		var callsign: Label = UI.menu_caption(str(Crew.profile_for(crew_id)["name"]), 15, UI.MUTED)
 		callsign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		member.add_child(callsign)
 	_add_action(card, "Select astronauts", _open.bind("crew_screen"))
@@ -114,7 +114,7 @@ func _card(grid: GridContainer, title: String) -> VBoxContainer:
 	var card := VBoxContainer.new()
 	card.add_theme_constant_override("separation", 9)
 	tile.add_child(card)
-	card.add_child(UI.label(title, 24, UI.ACCENT))
+	card.add_child(UI.menu_caption(title, 24, UI.ACCENT))
 	return card
 
 func _add_action(parent: Container, caption: String, callback: Callable, primary: bool = false, fill: bool = true) -> void:

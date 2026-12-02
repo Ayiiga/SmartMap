@@ -127,7 +127,7 @@ static func menu_frame(root: Control, title: String, back: Callable, back_text: 
 	go_back.pressed.connect(back)
 	header.add_child(go_back)
 	if not title.is_empty():
-		var heading: Label = label(title, 28)
+		var heading: Label = menu_caption(title, 28)
 		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		header.add_child(heading)
@@ -175,3 +175,9 @@ static func menu_image(texture: Texture2D, minimum: Vector2) -> TextureRect:
 	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return image
+
+
+static func menu_caption(text: String, font_size: int, color: Color = FG) -> Label:
+	var caption: Label = label(text, font_size, color)
+	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return caption

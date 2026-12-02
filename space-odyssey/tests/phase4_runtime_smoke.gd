@@ -175,28 +175,30 @@ func _check_compact_menu() -> void:
 	var viewport := SubViewport.new()
 	viewport.size = Vector2i(910, 440)
 	add_child(viewport)
-	var dashboard: Control = load(GameState.MENU).instantiate()
-	viewport.add_child(dashboard)
-	# Give nested containers a frame to adjust the number of columns.
-	await get_tree().process_frame
-	await get_tree().process_frame
-	var scroll: ScrollContainer = dashboard.find_child("MenuScroll", true, false)
-	var body: Control = dashboard.find_child("MenuContent", true, false)
-	var back: Button = dashboard.find_child("MenuBack", true, false)
-	if scroll == null or back == null or body == null:
-		failures.append("Compact dashboard is missing its menu frame")
-	else:
-		var header_position: Vector2 = back.get_global_rect().position
-		var wheel := InputEventMouseButton.new()
-		wheel.position = scroll.get_global_rect().get_center()
-		wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
-		wheel.pressed = true
-		viewport.push_input(wheel, true)
+	for name: String in ["main_menu", "crew_screen", "workshop_screen", "settings_screen", "rewards_screen"]:
+		var menu: Control = load("res://scenes/ui/%s.tscn" % name).instantiate()
+		viewport.add_child(menu)
+		# Give nested containers time to adjust to the narrower viewport.
 		await get_tree().process_frame
-		if scroll.scroll_vertical <= 0 or back.get_global_rect().position != header_position:
-			failures.append("Compact dashboard must scroll without moving its header")
-		if body.size.x > scroll.size.x + 1.0:
-			failures.append("Compact dashboard content extends horizontally beyond the scroll area")
+		await get_tree().process_frame
+		_check_menu_frame(menu, name)
+		var scroll: ScrollContainer = menu.find_child("MenuScroll", true, false)
+		var body: Control = menu.find_child("MenuContent", true, false)
+		var back: Button = menu.find_child("MenuBack", true, false)
+		if scroll != null and body != null and back != null:
+			var header_position: Vector2 = back.get_global_rect().position
+			var wheel := InputEventMouseButton.new()
+			wheel.position = scroll.get_global_rect().get_center()
+			wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+			wheel.pressed = true
+			viewport.push_input(wheel, true)
+			await get_tree().process_frame
+			if scroll.scroll_vertical <= 0 or back.get_global_rect().position != header_position:
+				failures.append("%s must scroll without moving its compact header" % name)
+			if body.size.x > scroll.size.x + 1.0:
+				failures.append("%s content overflows its compact viewport horizontally" % name)
+		menu.queue_free()
+		await get_tree().process_frame
 	viewport.queue_free()
 	await get_tree().process_frame
 
@@ -206,6 +208,8 @@ func _check_menu_frame(node: Node, screen: String) -> void:
 	if scroll == null or back == null or scroll.is_ancestor_of(back) or back.pressed.get_connections().is_empty():
 		failures.append("%s is missing a fixed, connected navigation button or a scrollable body" % screen)
 		return
+	if scroll.size.y < 120.0:
+		failures.append("%s header or footer obscures the scroll area" % screen)
 	if screen != "main_menu" and "Back" not in back.text:
 		failures.append("%s is missing a Back button" % screen)
 
