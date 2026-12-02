@@ -13,7 +13,6 @@ var _performance: Label
 var _crew_label: Label
 var _crew_overlay: CanvasLayer
 const Crew = preload("res://scripts/player/crew_catalog.gd")
-const CREW_PHOTOS = preload("res://assets/textures/crew-portraits.webp")
 const RocketArt = preload("res://scripts/rocket/rocket_art.gd")
 var _targets: Dictionary = {}
 var _sample_mesh: MeshInstance3D
@@ -364,7 +363,9 @@ func _switch_crew() -> void:
 		grid.add_theme_constant_override("h_separation", 10)
 		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		list.add_child(grid)
-		for crew_id: String in Crew.GROUPS[role]:
+		for crew_id: String in Crew.members(role):
+			if not GameState.owns_crew(crew_id):
+				continue
 			var entry: Dictionary = Crew.profile_for(crew_id)
 			var card: HBoxContainer = HBoxContainer.new()
 			card.add_theme_constant_override("separation", 7)
@@ -384,13 +385,8 @@ func _switch_crew() -> void:
 	get_tree().paused = true
 
 func _crew_photo(crew_id: String) -> TextureRect:
-	# Compact 4x3 original portrait atlas: fictional crew, not real NASA astronauts.
-	var slot: int = maxi(0, Crew.IDS.find(crew_id))
-	var region: AtlasTexture = AtlasTexture.new()
-	region.atlas = CREW_PHOTOS
-	region.region = Rect2((slot % 4) * 100, floori(float(slot) / 4.0) * 100, 100, 100)
 	var photo: TextureRect = TextureRect.new()
-	photo.texture = region
+	photo.texture = Crew.portrait(crew_id)
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	photo.custom_minimum_size = Vector2(68, 68)

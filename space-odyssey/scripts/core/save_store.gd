@@ -27,7 +27,11 @@ static func save_data(payload: Dictionary) -> bool:
 		return false
 	file.store_string(JSON.stringify(wrapper))
 	file.flush()
+	var write_error: Error = file.get_error()
 	file.close()
+	if write_error != OK:
+		push_error("Save write failed: %d" % write_error)
+		return false
 	if not _read_verified(FILE_PATH).is_empty():
 		var copy_result: Error = DirAccess.copy_absolute(FILE_PATH, BACKUP_PATH)
 		if copy_result != OK:

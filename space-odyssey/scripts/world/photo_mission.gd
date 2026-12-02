@@ -3,6 +3,8 @@ extends Control
 ## Real touch controls, simulated flight, checkpoints, EVA and GameState economy.
 ## Source photographs are bundled locally; camera motion comes from parallax and scale.
 const Message = preload("res://scripts/ui/flight_message.gd")
+const Fleet = preload("res://scripts/rocket/fleet_catalog.gd")
+const Crew = preload("res://scripts/player/crew_catalog.gd")
 const Flight = preload("res://scripts/flight/photo_flight.gd")
 const LaunchStack = preload("res://scripts/flight/launch_stack.gd")
 const MissionFlag = preload("res://scripts/world/mission_flag.gd")
@@ -73,6 +75,8 @@ var _pause_page: String = "main"
 var _timer: float = 0.0
 var _last_saved: float = 0.0
 var _launch_stack := LaunchStack.new()
+var _rocket_id: String = Fleet.STARTER
+var _rocket_profile: Dictionary
 var _mission_flag := MissionFlag.new()
 var _radio := MissionRadio.new()
 var _separated_at: float = -10.0
@@ -121,6 +125,7 @@ func _ready() -> void:
 	_camera_save_timer.wait_time = 0.35
 	add_child(_camera_save_timer)
 	_camera_save_timer.timeout.connect(GameState.save_local)
+	_rocket_id = GameState.active_rocket
 	add_child(_radio)
 	_build_photo()
 	_build_interface()
@@ -146,6 +151,8 @@ func _ready() -> void:
 		_running = false
 		_eva_x = 0.0
 		_flag_planted = _flag_planted or "Lunar Flag Explorer" in GameState.badges
+	_rocket_profile = Fleet.entry(_rocket_id)
+	_launch_stack.set_rocket(_rocket_id)
 	if _phase == "launch" and _altitude < 1.0:
 		_flight_message.brief("moon")
 	_refresh_photo()
@@ -365,6 +372,7 @@ func _update_eva_art() -> void:
 	_mission_flag.visible = _phase == "explore" and _flag_planted and _touchdown_display <= 0.0
 	_avatar.visible = _phase == "explore" and _touchdown_display <= 0.0
 	_avatar.texture = EVA_ROVER if _rover else EVA_AVATAR
+	_avatar.self_modulate = Color.WHITE if _rover else Crew.eva_tint(GameState.selected_astronaut)
 	for i: int in range(_rocks.size()):
 		_rocks[i].visible = _avatar.visible and _eva_mission == "samples" and not _samples[i]
 	_antenna.visible = _phase == "explore" and _eva_mission == "repair"
@@ -612,7 +620,7 @@ func _physics_process(delta: float) -> void:
 	match _phase:
 		"launch":
 			var acceleration: float = _throttle * (92.0 + 8.0 * (int(GameState.upgrades["engine"]) - 1)) + (13.0 if bool(GameState.settings.get("assisted_controls", true)) else 0.0) - 10.5
-			_speed = clampf(_speed + acceleration * delta, 0.0, 1850.0)
+			_speed = clampf(_speed + acceleration * float(_rocket_profile["ascent"]) * delta, 0.0, 1850.0)
 			_altitude = minf(MissionRange.ORBIT_ENTRY_M, _altitude + _speed * delta * 6.0)
 			_update_ascent()
 			_fuel = maxf(0.0, _fuel - delta * (_throttle * 0.34 + 0.02))
@@ -691,7 +699,7 @@ func _update_transfer(delta: float) -> void:
 		if reward != "":
 			GameAudio.effect("scan")
 			_notice_message("Collected: " + reward)
-	_fuel = maxf(0.0, _fuel - delta * (0.035 + _course_error.length() * 0.08) / (1.0 + 0.15 * (int(GameState.upgrades["fuel"]) - 1)))
+	_fuel = maxf(0.0, _fuel - delta * (0.035 + _course_error.length() * 0.08) * float(_rocket_profile["fuel"]) / (1.0 + 0.15 * (int(GameState.upgrades["fuel"]) - 1)))
 	if _distance >= 35.0 and _parallax.texture != DEEP_SPACE:
 		_near_layer.texture = _parallax.texture
 		_near_layer.modulate.a = 1.0
@@ -776,7 +784,7 @@ func _finish_landing() -> void:
 
 func _fail_landing() -> void:
 	_running = false
-	_hull = maxf(30.0, _hull - 25.0)
+	_hull = maxf(30.0, _hull - 25.0 * float(_rocket_profile["hull"]))
 	GameAudio.effect("impact")
 	_altitude = 160.0
 	_descent = 5.8
@@ -985,7 +993,7 @@ func _refresh_interface() -> void:
 	_marker.visible = _phase == "landing" or (_phase == "explore" and _touchdown_display <= 0.0)
 	match _phase:
 		"launch":
-			_hud.text = "EARTH LAUNCH\n%s\nVEL %.0f m/s\nFUEL %d%%" % [MissionRange.ascent(_altitude), _speed if _running and not _paused else 0.0, int(_fuel)]
+			_hud.text = "%s · EARTH LAUNCH\n%s\nVEL %.0f m/s\nFUEL %d%%" % [_rocket_profile["name"], MissionRange.ascent(_altitude), _speed if _running and not _paused else 0.0, int(_fuel)]
 			_objective.text = "%s · %s" % [Flight.STAGES[clampi(_ascent_stage, 0, 3)], "Steer the rocket" if _running else "Ignite to launch"]
 			if _altitude <= 0.0 and not _running:
 				_objective.text = ""
@@ -1120,7 +1128,7 @@ func _save_checkpoint() -> void:
 	if _phase == "complete":
 		return
 	var payload: Dictionary = {
-		"version": 1, "phase": _phase, "running": _running, "fuel": _fuel,
+		"version": 1, "phase": _phase, "running": _running, "fuel": _fuel, "rocket": _rocket_id,
 		"hull": _hull, "throttle": _throttle, "altitude": _altitude,
 		"speed": _speed, "distance": _distance, "descent": _descent,
 		"course_burns": _course_burns, "course_error": [_course_error.x, _course_error.y],
@@ -1147,6 +1155,8 @@ func _restore_checkpoint() -> void:
 	if stage not in STAGES or stage == "complete":
 		return
 	_phase = stage
+	if _phase != "launch" or float(restored.get("altitude", 0.0)) > 0.0:
+		_rocket_id = str(restored.get("rocket", Fleet.STARTER))
 	_running = false
 	_fuel = clampf(float(restored.get("fuel", 100.0)), 0.0, 100.0)
 	_hull = clampf(float(restored.get("hull", 100.0)), 30.0, 100.0)

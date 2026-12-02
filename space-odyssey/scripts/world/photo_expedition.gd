@@ -3,6 +3,8 @@ extends Control
 ## scan alignment, repairs, saves, virtual rewards, and real NASA image layers.
 ## Jupiter / Saturn / Neptune are orbital flybys, NOT landable surfaces.
 const Message = preload("res://scripts/ui/flight_message.gd")
+const Fleet = preload("res://scripts/rocket/fleet_catalog.gd")
+const Crew = preload("res://scripts/player/crew_catalog.gd")
 const Flight = preload("res://scripts/flight/photo_flight.gd")
 const LaunchStack = preload("res://scripts/flight/launch_stack.gd")
 const MissionFlag = preload("res://scripts/world/mission_flag.gd")
@@ -69,6 +71,8 @@ var _progress: float = 0.0
 var _launch_altitude: float = 0.0
 var _launch_speed: float = 0.0
 var _launch_stack := LaunchStack.new()
+var _rocket_id: String = Fleet.STARTER
+var _rocket_profile: Dictionary
 var _mission_flag := MissionFlag.new()
 var _radio := MissionRadio.new()
 var _separated_at: float = -10.0
@@ -139,11 +143,14 @@ func _ready() -> void:
 	GameState.current_mission = "photo_expedition_" + _target
 	GameState.active_session = true
 	GameState.has_started = true
+	_rocket_id = GameState.active_rocket
 	add_child(_radio)
 	_make_photo()
 	_make_hud()
 	_restore()
 	_update_backdrop()
+	_rocket_profile = Fleet.entry(_rocket_id)
+	_launch_stack.set_rocket(_rocket_id)
 	if _phase == "launch" and _launch_altitude < 1.0:
 		_flight_message.brief(_target)
 	_apply_camera()
@@ -522,7 +529,7 @@ func _process(delta: float) -> void:
 	if _phase in ["launch", "approach", "landing"] and not _running:
 		return
 	if _phase == "launch":
-		_launch_speed = minf(1850.0, _launch_speed + delta * (81.0 + 8.0 * (int(GameState.upgrades["engine"]) - 1) - absf(_axis.x) * 12.0))
+		_launch_speed = minf(1850.0, _launch_speed + delta * float(_rocket_profile["ascent"]) * (81.0 + 8.0 * (int(GameState.upgrades["engine"]) - 1) - absf(_axis.x) * 12.0))
 		_launch_altitude = minf(MissionRange.ORBIT_ENTRY_M, _launch_altitude + _launch_speed * delta * 6.0)
 		_fuel = maxf(0.0, _fuel - delta * 0.28)
 		_update_ascent()
@@ -548,7 +555,7 @@ func _process(delta: float) -> void:
 			if reward != "":
 				GameAudio.effect("scan")
 				_notify("Collected: " + reward)
-		_fuel = maxf(0.0, _fuel - delta * lerpf(0.09, 0.26, throttle) / (1.0 + 0.15 * (int(GameState.upgrades["fuel"]) - 1)))
+		_fuel = maxf(0.0, _fuel - delta * lerpf(0.09, 0.26, throttle) * float(_rocket_profile["fuel"]) / (1.0 + 0.15 * (int(GameState.upgrades["fuel"]) - 1)))
 		if _progress >= 100.0:
 			_running = _is_surface()
 			_gear = _running and bool(GameState.settings.get("assisted_controls", true))
@@ -584,7 +591,7 @@ func _process(delta: float) -> void:
 				_save()
 			else:
 				GameAudio.effect("impact")
-				_hull = maxf(30.0, _hull - 18.0)
+				_hull = maxf(30.0, _hull - 18.0 * float(_rocket_profile["hull"]))
 				_altitude = 145.0
 				_descent = 5.5
 				_offset = 8.0
@@ -761,6 +768,7 @@ func _refresh() -> void:
 		else:
 			_vehicle.texture = LANDER_PHOTO if _phase == "landing" or _touchdown_display > 0.0 else ORBITER
 	_launch_stack.visible = _phase == "launch"
+	_vehicle.self_modulate = Crew.eva_tint(GameState.selected_astronaut) if walking and not _rover else Color.WHITE
 	_vehicle.self_modulate.a = 0.0 if _phase == "launch" else 1.0
 	_launch_stack.powered = _running and not _paused and _fuel > 0.0
 	_launch_stack.queue_redraw()
@@ -773,7 +781,7 @@ func _refresh() -> void:
 	var flight: String = "EXPEDITION" if _is_surface() else "FLYBY"
 	_telemetry.text = "%s · %s\nFUEL %d%%  HULL %d%%\nCOINS %d" % [title, flight, int(_fuel), int(_hull), GameState.coins]
 	match _phase:
-		"launch": _telemetry.text += "\n" + MissionRange.ascent(_launch_altitude) + "\nVEL %.0f m/s" % (_launch_speed if _running and not _paused else 0.0)
+		"launch": _telemetry.text += "\n%s\n" % _rocket_profile["name"] + MissionRange.ascent(_launch_altitude) + "\nVEL %.0f m/s" % (_launch_speed if _running and not _paused else 0.0)
 		"approach":
 			var active: bool = _running and not _paused and _transfer_rate > 0.01
 			_telemetry.text += "\n" + MissionRange.transfer_telemetry(_target, _progress, _transfer_rate if active else 0.0, not active)
@@ -914,7 +922,7 @@ func _save() -> void:
 		GameState.save_local()
 		return
 	var data: Dictionary = {
-		"version": 1, "phase": _phase, "running": _running, "fuel": _fuel,
+		"version": 1, "phase": _phase, "running": _running, "fuel": _fuel, "rocket": _rocket_id,
 		"launch_altitude": _launch_altitude, "launch_speed": _launch_speed,
 		"hull": _hull, "progress": _progress, "altitude": _altitude,
 		"descent": _descent, "offset": _offset, "position": _position,
@@ -940,6 +948,8 @@ func _restore() -> void:
 		_phase = "launch"
 	_launch_altitude = clampf(float(data.get("launch_altitude", 0.0)), 0.0, 120000.0)
 	_launch_speed = clampf(float(data.get("launch_speed", 0.0)), 0.0, 1850.0)
+	if _phase != "launch" or _launch_altitude > 0.0:
+		_rocket_id = str(data.get("rocket", Fleet.STARTER))
 	_running = false
 	_fuel = clampf(float(data.get("fuel", 100.0)), 0.0, 100.0)
 	_hull = clampf(float(data.get("hull", 100.0)), 30.0, 100.0)

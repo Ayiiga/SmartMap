@@ -1,6 +1,8 @@
 extends Node
 ## Real scene startup smoke test. Run as a main-scene override so autoloads exist.
 ## This is not a physical Android touchscreen or rendering quality test.
+const Fleet = preload("res://scripts/rocket/fleet_catalog.gd")
+const Crew = preload("res://scripts/player/crew_catalog.gd")
 const Catalog = preload("res://scripts/core/expedition_catalog.gd")
 const MissionRange = preload("res://scripts/flight/mission_range.gd")
 
@@ -90,9 +92,11 @@ func _probe(path: String, screen: String) -> void:
 				failures.append("Expedition Log specimen text does not fill its row")
 		"crew_screen":
 			_expect_button(node, "CONFIRM 3 CREW", screen)
-			_expect_button(node, "NAMBE", screen, false)
+			_expect_button(node, "NAMBE", screen)
+			_check_paid_crew(node)
 		"workshop_screen":
 			_expect_button(node, "SAVE ROCKET DESIGN", screen)
+			_check_shop(node)
 		"settings_screen":
 			_expect_button(node, "TEST ROCKET SOUND", screen)
 		"rewards_screen":
@@ -103,6 +107,8 @@ func _probe(path: String, screen: String) -> void:
 			if node.find_child("FlightStick", true, false) == null:
 				failures.append("GigaOrbit rocket steering joystick missing")
 			var rocket := node.get("_rocket") as RocketVehicle
+			if rocket.rocket_id != "swift" or rocket.snapshot().get("rocket") != "swift":
+				failures.append("Equipped fleet model did not load in classic flight")
 			rocket.phase = RocketVehicle.Phase.SEPARATION
 			if not rocket.separate_stage() or not is_instance_valid(node.get("_debris")):
 				failures.append("Classic staging did not leave behind the modelled first stage")
@@ -171,6 +177,9 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 	if scene.get("_phase") != "launch" or "IGNITE" not in action.text:
 		failures.append("%s did not start at the Earth launchpad" % screen)
 		return
+	var stack: Node2D = scene.get("_launch_stack")
+	if stack.get("rocket_id") != "swift":
+		failures.append("Equipped fleet model did not load in photographic flight")
 	var message: Control = scene.get("_flight_message")
 	var headline: Label = message.get("_headline")
 	var detail: Label = message.get("_detail")
@@ -320,6 +329,47 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 		failures.append("%s could not complete its mission and return" % screen)
 	elif not message.visible or "CONGRATULATIONS!" not in headline.text or "mission complete" not in detail.text:
 		failures.append("%s did not celebrate completion" % screen)
+
+func _check_paid_crew(crew_screen: Node) -> void:
+	var buttons: Dictionary = crew_screen.get("_cards")
+	var crew_button: Button = buttons["Flight Cadets:ama"]
+	var wallet: int = GameState.coins
+	if "450 COINS" not in crew_button.text or GameState.assign_crew("Flight Cadets", "ama"):
+		failures.append("Paid cadet could be assigned before recruitment or the price was hidden")
+	crew_button.pressed.emit()
+	if GameState.coins != wallet - Crew.price("ama") or not GameState.owns_crew("ama"):
+		failures.append("Recruitment did not debit the correct amount")
+	crew_button.pressed.emit()
+	GameState.load_local()
+	if GameState.crew_slots["Flight Cadets"] != "ama" or GameState.selected_astronaut != "ama":
+		failures.append("Premium astronaut selection did not persist offline")
+	if GameState.recruit_crew("ama") or GameState.coins != wallet - Crew.price("ama"):
+		failures.append("Duplicate crew recruitment charged coins")
+
+func _check_shop(workshop: Node) -> void:
+	var wallet: int = GameState.coins
+	var fleet_buttons: Dictionary = workshop.get("_fleet_buttons")
+	var supplies: Dictionary = workshop.get("_supply_buttons")
+	var rocket: Button = fleet_buttons["swift"]
+	var fuel: Button = supplies["fuel_cell"]
+	var repair: Button = supplies["repair_kit"]
+	if "650 COINS" not in rocket.text or "80 COINS" not in fuel.text or "100 COINS" not in repair.text:
+		failures.append("Coin prices are missing in the workshop")
+	if GameState.equip_rocket("swift") or GameState.buy_rocket("horizon"):
+		failures.append("Locked rocket equipped or insufficient funds accepted")
+	fuel.pressed.emit()
+	repair.pressed.emit()
+	rocket.pressed.emit()
+	rocket.pressed.emit()
+	GameState.load_local()
+	if GameState.active_rocket != "swift" or not GameState.owns_rocket("swift"):
+		failures.append("Purchased rocket ownership and loadout did not persist")
+	if GameState.coins != wallet - 80 - 100 - int(Fleet.entry("swift")["price"]):
+		failures.append("Workshop purchases did not charge the listed prices")
+	if int(GameState.supplies["fuel_cell"]) != 1 or int(GameState.supplies["repair_kit"]) != 1:
+		failures.append("Workshop purchases did not add items to the inventory")
+	if GameState.buy_rocket("swift"):
+		failures.append("A rocket could be purchased twice")
 
 func _check_manual_transfer(scene: Node, tick: String) -> void:
 	GameState.settings["assisted_controls"] = false

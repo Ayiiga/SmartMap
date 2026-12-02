@@ -335,7 +335,8 @@ func _lower_throttle() -> void:
 func _refuel() -> void:
 	if int(GameState.supplies.get("fuel_cell", 0)) <= 0 or _sim.fuel >= _sim.fuel_capacity - 0.05:
 		return
-	if _sim.refuel(35.0) and GameState.use_supply("fuel_cell"):
+	if GameState.use_supply("fuel_cell"):
+		_sim.refuel(35.0)
 		_help.text = "FUEL CELL USED · CAPACITY RESTORED"
 		GameAudio.effect("stage")
 		_update_hud()

@@ -18,7 +18,7 @@ assert 'RocketArt.build(self, 2)' in training
 assert "func _next_step()" in flight
 assert "ENTER EARTH ORBIT" in flight
 assert "_auto_step_timer" in flight
-assert "RocketArt.build(self, boosters)" in vehicle
+assert "RocketArt.build(self, boosters, rocket_id)" in vehicle
 assert "func _build_suit()" in astronaut and "CapsuleMesh" in astronaut
 assert "CylinderMesh" in art and "SphereMesh" in art
 assert "http" not in art and "http" not in astronaut

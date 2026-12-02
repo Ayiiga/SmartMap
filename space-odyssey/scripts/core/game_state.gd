@@ -6,6 +6,7 @@ signal settings_changed
 const SaveStore = preload("res://scripts/core/save_store.gd")
 const Expedition = preload("res://scripts/core/expedition_catalog.gd")
 const Crew = preload("res://scripts/player/crew_catalog.gd")
+const Fleet = preload("res://scripts/rocket/fleet_catalog.gd")
 const MENU: String = "res://scenes/ui/main_menu.tscn"
 const TRAINING: String = "res://scenes/world/training_world.tscn"
 const FLIGHT: String = "res://scenes/world/launch_world.tscn"
@@ -36,6 +37,9 @@ const DEFAULT_SETTINGS: Dictionary = {
 var crew_slots: Dictionary = {"Flight Cadets": "nambe", "Rocket Pilots": "ayiiga", "Science Explorers": "zuuri"}
 var crew_confirmed: bool = false
 var coins: int = 250
+var owned_rockets: Dictionary = {}
+var owned_crew: Dictionary = {}
+var active_rocket: String = Fleet.STARTER
 # Bounded, profile-scoped flight collectibles; IDs survive checkpoint rewinds.
 var flight_pickups: Dictionary = {}
 var attempted_pickups: Dictionary = {}
@@ -115,20 +119,63 @@ func buy_upgrade(part: String) -> bool:
 func supply_price(item: String) -> int:
 	return int({"fuel_cell": 80, "repair_kit": 100}.get(item, 100000))
 
+func owns_rocket(id: String) -> bool:
+	return id == Fleet.STARTER or owned_rockets.has(id)
+
+func owns_crew(crew_id: String) -> bool:
+	return crew_id in Crew.IDS or owned_crew.has(crew_id)
+
+func buy_rocket(id: String) -> bool:
+	if not Fleet.MODELS.has(id) or owns_rocket(id):
+		return false
+	return _purchase_unlock(owned_rockets, id, int(Fleet.entry(id)["price"]))
+
+func recruit_crew(crew_id: String) -> bool:
+	if crew_id not in Crew.PREMIUM_IDS or owns_crew(crew_id):
+		return false
+	return _purchase_unlock(owned_crew, crew_id, Crew.price(crew_id))
+
+func _purchase_unlock(items: Dictionary, id: String, price: int) -> bool:
+	if coins < price:
+		return false
+	coins -= price
+	items[id] = true
+	if not save_local():
+		coins += price
+		items.erase(id)
+		return false
+	progress_changed.emit()
+	return true
+
+func equip_rocket(id: String) -> bool:
+	if not owns_rocket(id):
+		return false
+	var previous: String = active_rocket
+	active_rocket = id
+	if not save_local():
+		active_rocket = previous
+		return false
+	progress_changed.emit()
+	return true
+
 func buy_supply(item: String) -> bool:
 	if not supplies.has(item) or int(supplies[item]) >= 20 or coins < supply_price(item):
 		return false
-	coins -= supply_price(item)
-	supplies[item] = int(supplies[item]) + 1
-	save_local()
-	progress_changed.emit()
-	return true
+	return _update_supply(item, 1, supply_price(item))
 
 func use_supply(item: String) -> bool:
 	if not supplies.has(item) or int(supplies[item]) <= 0:
 		return false
-	supplies[item] = int(supplies[item]) - 1
-	save_local()
+	return _update_supply(item, -1, 0)
+
+func _update_supply(item: String, change: int, price: int) -> bool:
+	var count: int = int(supplies[item])
+	supplies[item] = count + change
+	coins -= price
+	if not save_local():
+		supplies[item] = count
+		coins += price
+		return false
 	progress_changed.emit()
 	return true
 
@@ -152,19 +199,26 @@ func confirm_crew() -> bool:
 func assign_crew(role: String, crew_id: String) -> bool:
 	if not Crew.GROUPS.has(role):
 		return false
-	if crew_id not in Crew.GROUPS[role]:
+	if crew_id not in Crew.members(role) or not owns_crew(crew_id):
 		return false
+	var previous_member: String = crew_slots[role]
+	var previous_selection: String = selected_astronaut
+	var was_confirmed: bool = crew_confirmed
 	crew_slots[role] = crew_id
 	crew_confirmed = false
 	if role == "Flight Cadets":
 		selected_astronaut = crew_id
-	save_local()
+	if not save_local():
+		crew_slots[role] = previous_member
+		selected_astronaut = previous_selection
+		crew_confirmed = was_confirmed
+		return false
 	progress_changed.emit()
 	return true
 
 func ready_crew() -> bool:
 	for role: String in Crew.GROUPS:
-		if not crew_slots.has(role) or str(crew_slots[role]) not in Crew.GROUPS[role]:
+		if not crew_slots.has(role) or str(crew_slots[role]) not in Crew.members(role) or not owns_crew(str(crew_slots[role])):
 			return false
 	return true
 
@@ -508,6 +562,9 @@ func save_local() -> bool:
 		"crew_slots": crew_slots,
 		"crew_confirmed": crew_confirmed,
 		"coins": coins,
+		"owned_rockets": owned_rockets,
+		"owned_crew": owned_crew,
+		"active_rocket": active_rocket,
 		"flight_pickups": flight_pickups,
 		"attempted_pickups": attempted_pickups,
 		"discoveries": discoveries,
@@ -548,11 +605,16 @@ func load_local() -> void:
 	if data.is_empty():
 		return
 	profile_name = str(data.get("profile", "Explorer"))
+	owned_rockets = _load_unlocks(data.get("owned_rockets", {}), Fleet.IDS)
+	owned_crew = _load_unlocks(data.get("owned_crew", {}), Crew.PREMIUM_IDS)
+	var selected_rocket: String = str(data.get("active_rocket", Fleet.STARTER))
+	active_rocket = selected_rocket if owns_rocket(selected_rocket) else Fleet.STARTER
+	crew_slots = {"Flight Cadets": "nambe", "Rocket Pilots": "ayiiga", "Science Explorers": "zuuri"}
 	var saved_crew: Variant = data.get("crew_slots", {})
 	if saved_crew is Dictionary:
 		for role: String in Crew.GROUPS:
 			var member_id: String = str(saved_crew.get(role, crew_slots[role]))
-			if member_id in Crew.GROUPS[role]:
+			if member_id in Crew.members(role) and owns_crew(member_id):
 				crew_slots[role] = member_id
 	crew_confirmed = bool(data.get("crew_confirmed", false))
 	coins = maxi(0, int(data.get("coins", 250)))
@@ -620,6 +682,8 @@ func load_local() -> void:
 	comet_completed = bool(data.get("comet_completed", false))
 	comet_clear_count = maxi(0, int(data.get("comet_clear_count", 0)))
 	selected_astronaut = Crew.normalize_id(str(data.get("selected_astronaut", "nambe")))
+	if not owns_crew(selected_astronaut):
+		selected_astronaut = "nambe"
 	# Legacy single-astronaut profiles become the cadet role automatically.
 	if not data.has("crew_slots"):
 		crew_slots["Flight Cadets"] = selected_astronaut if selected_astronaut in Crew.GROUPS["Flight Cadets"] else "nambe"
@@ -645,15 +709,26 @@ func load_local() -> void:
 	if saved_settings is Dictionary:
 		settings.merge(saved_settings, true)
 
+func _load_unlocks(saved: Variant, allowed: Array[String]) -> Dictionary:
+	var restored: Dictionary = {}
+	if saved is Dictionary:
+		for id: String in allowed:
+			if saved.get(id, false) == true:
+				restored[id] = true
+	return restored
+
 func set_astronaut(crew_id: String) -> void:
-	if crew_id not in Crew.IDS:
+	if not owns_crew(crew_id):
 		return
 	selected_astronaut = crew_id
 	save_local()
 	progress_changed.emit()
 
 func next_astronaut() -> void:
-	var ids: Array[String] = Crew.IDS
+	var ids: Array[String] = Crew.IDS.duplicate()
+	for crew_id: String in Crew.PREMIUM_IDS:
+		if owns_crew(crew_id):
+			ids.append(crew_id)
 	set_astronaut(ids[(ids.find(selected_astronaut) + 1) % ids.size()])
 
 func start_launch_mission(reset_flight: bool = false) -> void:
@@ -751,6 +826,9 @@ func erase_progress() -> void:
 	crew_slots = {"Flight Cadets": "nambe", "Rocket Pilots": "ayiiga", "Science Explorers": "zuuri"}
 	crew_confirmed = false
 	coins = 250
+	owned_rockets.clear()
+	owned_crew.clear()
+	active_rocket = Fleet.STARTER
 	flight_pickups = {}
 	attempted_pickups = {}
 	discoveries = {}
