@@ -1,6 +1,8 @@
 extends Node
 ## Real scene startup smoke test. Run as a main-scene override so autoloads exist.
 ## This is not a physical Android touchscreen or rendering quality test.
+const Catalog = preload("res://scripts/core/expedition_catalog.gd")
+
 var failures: Array[String] = []
 
 func _ready() -> void:
@@ -32,11 +34,11 @@ func _run() -> void:
 	GameState.destination_planet = "mars"
 	await _probe("res://scenes/world/photo_expedition.tscn", "mars_photo")
 	GameState.completed_planets["mars"] = true
-	for body: String in ["europa", "jupiter", "saturn", "titan", "neptune", "ceres", "kuiper"]:
+	for body: String in Catalog.DESTINATIONS.slice(1):
 		GameState.destination_planet = body
 		await _probe("res://scenes/world/photo_expedition.tscn", body + "_photo")
 	GameState.load_local()
-	if GameState.discoveries.size() != 27 or int(GameState.expedition_records.get("ceres", {}).get("flights", 0)) != 1:
+	if GameState.discoveries.size() != Catalog.RECORDS.size() * 3 or int(GameState.expedition_records.get("ceres", {}).get("flights", 0)) != 1:
 		failures.append("Offline discoveries and expedition records did not survive reload")
 	if GameState.current_mission != "expedition_log":
 		failures.append("The completed outer-system campaign did not save its replay destination")
@@ -44,7 +46,7 @@ func _run() -> void:
 	for failure: String in failures:
 		push_error(failure)
 	if failures.is_empty():
-		print("PASS: Main menu, crew, touch controls, all nine photo expeditions, orbital pickups and offline discovery records")
+		print("PASS: Main menu, crew, touch controls, all fourteen photo expeditions, orbital pickups and offline discovery records")
 		get_tree().quit(0)
 	else:
 		get_tree().quit(1)
@@ -77,7 +79,7 @@ func _probe(path: String, screen: String) -> void:
 			var basalt: Label
 			for item: Node in node.find_children("*", "Label", true, false):
 				var label := item as Label
-				if label.text.begins_with("Lunar basalt\n"):
+				if label.text.begins_with("Lunar basalt · "):
 					basalt = label
 					break
 			if basalt == null or basalt.size.x < (basalt.get_parent() as Control).size.x * 0.7:
@@ -126,7 +128,7 @@ func _probe(path: String, screen: String) -> void:
 				node.call("_interact")
 				if not GameState.moon_eva_complete:
 					failures.append("Moon EVA sample return did not award completion")
-		"photo_mission", "mars_photo", "europa_photo", "titan_photo", "jupiter_photo", "saturn_photo", "neptune_photo", "ceres_photo", "kuiper_photo":
+		"photo_mission", "mars_photo", "europa_photo", "titan_photo", "jupiter_photo", "saturn_photo", "neptune_photo", "ceres_photo", "kuiper_photo", "mercury_photo", "venus_photo", "uranus_photo", "pluto_photo", "arrokoth_photo":
 			await _flight_and_surface(node, screen)
 		"planet_landing":
 			_expect_button(node, "BRAKE", screen)
@@ -154,7 +156,7 @@ func _probe(path: String, screen: String) -> void:
 
 func _flight_and_surface(scene: Node, screen: String) -> void:
 	var moon: bool = screen == "photo_mission"
-	var surface: bool = screen not in ["jupiter_photo", "saturn_photo", "neptune_photo", "kuiper_photo"]
+	var surface: bool = moon or screen.trim_suffix("_photo") in Catalog.SURFACE_DESTINATIONS
 	var tick: String = "_physics_process" if moon else "_process"
 	var axis_key: String = "_steer" if moon else "_axis"
 	var range_key: String = "_eva_x" if moon else "_position"
@@ -196,7 +198,7 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 		if pickup.call("advance", "moon", 14.0, -0.65, 1.0) != "" or GameState.coins != before + 25:
 			failures.append("Coin beacon duplicated after save reload")
 		_check_manual_transfer(scene, tick)
-	for frame in range(2600):
+	for frame in range(3600):
 		if scene.get("_phase") not in ["transfer", "approach"]:
 			break
 		scene.call(tick, 1.0 / 60.0)
@@ -266,6 +268,9 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 			if absf(goal - float(scene.get(range_key))) < 5.0:
 				break
 		scene.set(axis_key, Vector2.ZERO)
+		if not surface:
+			for frame in range(30):
+				scene.call(tick, 1.0 / 60.0)
 		var marker := scene.get("_marker") as Label
 		if "IN REACH" not in marker.text:
 			failures.append("%s waypoint %d was unreachable" % [screen, goal])
@@ -295,15 +300,15 @@ func _flight_and_surface(scene: Node, screen: String) -> void:
 		action.pressed.emit()
 		if scene.get("_next_destination") != "mars" or GameState.destination_planet != "mars":
 			failures.append("Lunar completion did not schedule Mars")
-	elif screen == "mars_photo" and scene.get("_next_destination") != "europa":
-		failures.append("Mars completion did not schedule Europa")
+	elif screen == "mars_photo" and scene.get("_next_destination") != "mercury":
+		failures.append("Mars completion did not schedule Mercury")
 	if scene.get("_phase") != "complete":
 		failures.append("%s could not complete its mission and return" % screen)
 
 func _check_manual_transfer(scene: Node, tick: String) -> void:
 	GameState.settings["assisted_controls"] = false
 	var burn := scene.get("_secondary") as Button
-	for frame in range(360):
+	for frame in range(720):
 		scene.call(tick, 1.0 / 60.0)
 	if int(scene.get("_course_burns")) != 0 or not is_equal_approx(float(scene.get("_distance")), 26.0):
 		failures.append("Manual transfer did not wait at its burn window")

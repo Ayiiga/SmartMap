@@ -4,6 +4,9 @@ const MOON = preload("res://scenes/world/photo_mission.tscn")
 const EXPEDITION = preload("res://scenes/world/photo_expedition.tscn")
 const MissionRange = preload("res://scripts/flight/mission_range.gd")
 
+const Catalog = preload("res://scripts/core/expedition_catalog.gd")
+const Sonification = preload("res://scripts/flight/mission_sonification.gd")
+
 var failures: int = 0
 
 func _ready() -> void:
@@ -69,6 +72,13 @@ func _run() -> void:
 	orbit.set_process(false)
 	orbit._main_action()
 	_expect(orbit._launch_stack.visible and orbit._launch_stack.powered, "Expedition launch must show the exhaust")
+	orbit._phase = "approach"
+	orbit._running = true
+	orbit._progress = 20.0
+	orbit._process(0.1)
+	_expect(orbit._transfer_rate > 0.0 and orbit._progress > 20.0 and "VEL" in orbit._telemetry.text and "ETA" in orbit._telemetry.text, "Transfer must accelerate and publish live telemetry")
+	orbit._main_action()
+	_expect("VEL 0.0" in orbit._telemetry.text and "ETA HOLD" in orbit._telemetry.text, "Paused transfer must show a held ETA")
 	orbit._phase = "explore"
 	orbit._update_backdrop()
 	_expect(orbit._planet_view.visible and orbit._planet_view.texture.resource_path.ends_with("nasa-jupiter-juno-closeup.jpg"), "Jupiter flyby should frame the bundled Juno spacecraft image")
@@ -77,11 +87,21 @@ func _run() -> void:
 	orbit._axis = Vector2(0, -1)
 	var wallet: int = GameState.coins
 	orbit._process(0.1)
+	_expect(GameState.coins == wallet and orbit._orbit_velocity > 0.0, "Orbit craft should accelerate before crossing the beacon")
+	for tick in range(3):
+		orbit._process(0.1)
 	_expect(GameState.coins == wallet + 25, "Forward orbit movement must collect a coin beacon without sideways input")
 	_expect("COINS %d" % (wallet + 25) in orbit._telemetry.text and "FLOWN" in orbit._telemetry.text, "Coin and flyby distances must update immediately")
 	orbit._process(0.1)
 	_expect(GameState.coins == wallet + 25, "The same beacon may not award twice")
 	_expect(orbit._orbit_traveled > 0.0 and orbit._pickup_display.visible, "Flyby distance and pickup guide must stay active")
+	orbit._position = 74.0
+	orbit._orbit_velocity = 0.0
+	orbit._axis = Vector2(0, 1)
+	var science: int = GameState.science_points
+	for tick in range(4):
+		orbit._process(0.1)
+	_expect(GameState.science_points == science + 20 and orbit._orbit_velocity < 0.0, "Reverse orbit movement must log the science beacon")
 	_expect(MissionRange.route("neptune", 75.0) == "COVERED 3,259,050,000 km\nLEFT 1,086,350,000 km", "Large distances must preserve accuracy and grouping")
 	orbit._radio.stop()
 	orbit.queue_free()
@@ -103,5 +123,34 @@ func _run() -> void:
 	mars._radio.stop()
 	mars.queue_free()
 	await get_tree().create_timer(0.25).timeout
+	GameState.destination_planet = "mars"
+	mars = EXPEDITION.instantiate()
+	add_child(mars)
+	mars.set_process(false)
+	_expect(mars._mission_flag.visible, "Mars checkpoint must restore the flag")
+	mars.queue_free()
+	await get_tree().process_frame
+
+	var previous_xp: int = GameState.expedition_xp()
+	var previous_coins: int = GameState.coins
+	var payout: String = GameState.record_expedition("mercury", "B", 80.0, "first")
+	_expect("SILVER MEDAL" in payout and GameState.coins > previous_coins and GameState.expedition_xp() > previous_xp, "A first clear must award coins, XP and a medal")
+	previous_coins = GameState.coins
+	previous_xp = GameState.expedition_xp()
+	_expect(GameState.record_expedition("mercury", "B", 80.0, "first").is_empty(), "A repeated completion must be idempotent")
+	GameState.record_expedition("mercury", "A", 92.0, "replay")
+	GameState.load_local()
+	_expect(GameState.coins == previous_coins and GameState.expedition_xp() == previous_xp and int(GameState.expedition_records["mercury"]["medal"]) == 3, "Replay may improve the medal without duplicating the offline payout")
+
+	for body: String in ["mercury", "venus", "uranus", "pluto", "arrokoth"]:
+		_expect(body in Catalog.DESTINATIONS and Catalog.RECORDS[body].size() == 3 and MissionRange.ROUTE_KM.has(body) and MissionRange.FLYBY_KM.has(body), "Route and survey data must agree for " + body)
+		_expect(Catalog.texture(body, 2).resource_path.ends_with("nasa-%s.webp" % body) and Catalog.rarity(2) == "RARE", "Rare survey must reveal the selected body's image")
+		_expect(Sonification.for_body(body) != null, "Body must have an offline sonification")
+		for mark: int in [25, 50, 75]:
+			_expect(ResourceLoader.exists("res://assets/audio/mission_radio/%s_%d.ogg" % [body, mark]), "All transfer calls must be bundled")
+	_expect(not GameState.planet_unlocked("arrokoth"), "Arrokoth must start locked")
+	GameState.badges.append("Photo Explorer: Pluto")
+	GameState.badges.append("Photo Explorer: Kuiper Belt")
+	_expect(GameState.planet_unlocked("arrokoth"), "Arrokoth must unlock after Pluto and the Kuiper Belt")
 	print("Flight feedback smoke: %d failed checks" % failures)
 	get_tree().quit(1 if failures else 0)

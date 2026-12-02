@@ -83,12 +83,14 @@ func planet_unlocked(planet: String) -> bool:
 		return flight_complete or flight_rewards_claimed
 	if planet == "mars":
 		return bool(completed_planets.get("moon", false)) and int(upgrades.get("engine", 1)) >= 2 and int(upgrades.get("landing_gear", 1)) >= 2
-	if planet in ["europa", "jupiter", "saturn", "titan"]:
+	if planet in ["mercury", "venus", "europa", "jupiter", "saturn", "titan"]:
 		return bool(completed_planets.get("mars", false))
-	if planet == "neptune":
+	if planet in ["uranus", "neptune"]:
 		return bool(completed_planets.get("saturn", false))
-	if planet in ["ceres", "kuiper"]:
+	if planet in ["ceres", "pluto", "kuiper"]:
 		return "Photo Explorer: Neptune" in badges
+	if planet == "arrokoth":
+		return "Photo Explorer: Kuiper Belt" in badges and "Photo Explorer: Pluto" in badges
 	return false
 
 func can_upgrade(part: String) -> bool:
@@ -273,10 +275,29 @@ func record_discovery(target: String, index: int) -> bool:
 	save_local()
 	return true
 
-func record_expedition(target: String, grade: String, fuel: float, run_id: String) -> void:
+func expedition_xp() -> int:
+	var total: int = 0
+	for record: Dictionary in expedition_records.values():
+		total += int(record.get("xp", 0))
+	return total
+
+func record_expedition(target: String, grade: String, fuel: float, run_id: String) -> String:
 	var record: Dictionary = expedition_records.get(target, {})
 	if record.get("last_run") == run_id:
-		return
+		return ""
+	var first_clear: bool = int(record.get("flights", 0)) == 0
+	var payout: String = ""
+	if first_clear:
+		var route_index: int = Expedition.DESTINATIONS.find(target)
+		var award_coins: int = 450 + (route_index + 1) * 45
+		var xp: int = 200 + (route_index + 1) * 30
+		coins += award_coins
+		record["xp"] = xp
+		payout = "+%d COINS · +%d XP" % [award_coins, xp]
+	var medal: int = 3 if grade in ["S", "A+", "A"] else (2 if grade == "B" else 1)
+	if medal > int(record.get("medal", 0)):
+		record["medal"] = medal
+		payout = ("GOLD" if medal == 3 else ("SILVER" if medal == 2 else "BRONZE")) + " MEDAL" + ("\n" + payout if first_clear else "")
 	record["last_run"] = run_id
 	var best_grade: String = str(record.get("grade", ""))
 	if best_grade.is_empty() or grade < best_grade:
@@ -285,6 +306,7 @@ func record_expedition(target: String, grade: String, fuel: float, run_id: Strin
 	record["flights"] = int(record.get("flights", 0)) + 1
 	expedition_records[target] = record
 	save_local()
+	return payout
 
 func next_photo_destination() -> String:
 	# Preserve earned progress; do not skip required Moon/Mars milestones.
