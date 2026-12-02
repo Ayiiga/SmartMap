@@ -1,91 +1,136 @@
 extends Control
-## Clean cinematic Android menu: one primary launch CTA and useful secondary destinations.
+
 const UI = preload("res://scripts/ui/space_ui.gd")
+const Crew = preload("res://scripts/player/crew_catalog.gd")
+const Fleet = preload("res://scripts/rocket/fleet_catalog.gd")
+const GOLD: Color = Color("ffda89")
+var _exit_dialog: ConfirmationDialog
 
 func _ready() -> void:
-	UI.backdrop(self)
-	var margin: MarginContainer = MarginContainer.new()
-	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for edge: String in ["left", "right"]:
-		margin.add_theme_constant_override("margin_%s" % edge, 36)
-	for edge: String in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % edge, 24)
-	add_child(margin)
-	var page: HBoxContainer = HBoxContainer.new()
-	page.add_theme_constant_override("separation", 30)
-	margin.add_child(page)
-	var hero: VBoxContainer = VBoxContainer.new()
-	hero.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hero.add_theme_constant_override("separation", 15)
-	page.add_child(hero)
-	var wordmark := TextureRect.new()
+	get_tree().set_quit_on_go_back(false)
+	var frame: Dictionary = UI.menu_frame(self, "", _confirm_exit, "Exit")
+	var header: HBoxContainer = frame["header"]
+	var wordmark: TextureRect = UI.menu_image(preload("res://assets/textures/gigaorbit-wordmark.webp"), Vector2(218, 48))
 	wordmark.name = "GigaOrbitWordmark"
-	wordmark.texture = preload("res://assets/textures/gigaorbit-wordmark.webp")
-	wordmark.custom_minimum_size = Vector2(0, 102)
-	wordmark.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	wordmark.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	hero.add_child(wordmark)
-	hero.add_child(UI.label("BEYOND EARTH", 18, UI.ACCENT))
-	var blank: Control = Control.new()
-	blank.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	hero.add_child(blank)
-	hero.add_child(UI.label("YOUR NEXT ADVENTURE", 17, UI.ACCENT))
-	hero.add_child(UI.label("Your next expedition: %s" % _next_expedition(), 26, UI.FG))
-	hero.add_child(UI.label("Discover specimens, improve your flight records and resume any time offline.", 18, UI.MUTED))
-	var actions: HBoxContainer = HBoxContainer.new()
-	actions.add_theme_constant_override("separation", 14)
-	hero.add_child(actions)
-	var has_save: bool = GameState.has_started
-	var launch: Button = UI.button("EXPEDITION LOG" if has_save else "▶  LAUNCH FROM EARTH", not has_save)
-	launch.custom_minimum_size = Vector2(255, 66)
-	actions.add_child(launch)
-	if has_save:
-		launch.pressed.connect(_open.bind("expedition_log"))
+	header.add_child(wordmark)
+	var balance: Label = UI.menu_caption("%d coins   ·   %d science   ·   %d badges" % [GameState.coins, GameState.science_points, GameState.badges.size()], 18, GOLD)
+	balance.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	balance.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(balance)
+
+	var content: VBoxContainer = frame["body"]
+	_add_launch_panel(content)
+	var setup: GridContainer = UI.menu_grid(content, 3, 310)
+	_add_crew(setup)
+	_add_rocket(setup)
+	_add_settings(setup)
+	content.add_child(UI.menu_caption("Explore GigaOrbit", 23))
+	var navigation: GridContainer = UI.menu_grid(content, 3, 275)
+	_add_action(navigation, "Missions & Planets", _open.bind("missions_screen"))
+	_add_action(navigation, "Expedition log", _open.bind("expedition_log"))
+	_add_action(navigation, "Trophies & Awards", _open.bind("rewards_screen"))
+	_add_action(navigation, "Earth training", GameState.new_game)
+	_add_action(navigation, "Classic Rocket Pilot", GameState.new_rocket_game)
+
+	_exit_dialog = ConfirmationDialog.new()
+	_exit_dialog.title = "Leave GigaOrbit?"
+	_exit_dialog.dialog_text = "Saved progress will be ready when you return."
+	_exit_dialog.ok_button_text = "Exit game"
+	_exit_dialog.get_cancel_button().text = "Keep playing"
+	_exit_dialog.confirmed.connect(get_tree().quit)
+	add_child(_exit_dialog)
+
+func _add_launch_panel(content: VBoxContainer) -> void:
+	var launch_panel: PanelContainer = UI.panel()
+	var style: StyleBoxFlat = UI.panel_style()
+	style.bg_color = Color(0.045, 0.10, 0.19, 0.93)
+	style.border_color = Color("b78946")
+	style.content_margin_left = 22
+	style.content_margin_top = 16
+	style.content_margin_right = 22
+	style.content_margin_bottom = 16
+	launch_panel.add_theme_stylebox_override("panel", style)
+	content.add_child(launch_panel)
+	var launch_content := VBoxContainer.new()
+	launch_content.add_theme_constant_override("separation", 8)
+	launch_panel.add_child(launch_content)
+	launch_content.add_child(UI.menu_caption("Mission Control", 18, GOLD))
+	var next_target: String = GameState.next_campaign_destination()
+	var destination: String = "Choose your next expedition" if next_target.is_empty() else "Next expedition · %s" % GameState.Expedition.title(next_target)
+	launch_content.add_child(UI.menu_caption(destination, 34))
+
+	if GameState.can_continue():
+		var resume_caption: String = "Open expedition log" if GameState.current_mission == "expedition_log" else "Resume flight"
+		_add_action(launch_content, resume_caption, func() -> void: GameState.continue_game(), true, false)
 	else:
-		launch.pressed.connect(GameState.start_earth_launch)
-	var resume: Button = UI.button("RESUME FLIGHT" if GameState.current_mission != "expedition_log" else "OPEN LOG", has_save)
-	resume.custom_minimum_size = Vector2(185, 66)
-	resume.disabled = not GameState.can_continue()
-	actions.add_child(resume)
-	resume.pressed.connect(func() -> void: GameState.continue_game())
-	hero.add_child(UI.label("🪙 %d COINS   ·   %d SCIENCE   ·   %d BADGES" % [GameState.coins, GameState.science_points, GameState.badges.size()], 20, Color("ffd477")))
-	hero.add_child(UI.label("Offline progress · No cash prizes · No forced adverts", 14, UI.MUTED))
-	var classic: Button = UI.button("CLASSIC ROCKET PILOT")
-	classic.custom_minimum_size = Vector2(220, 54)
-	hero.add_child(classic)
-	classic.pressed.connect(func() -> void: GameState.new_rocket_game())
-	var spacer: Control = Control.new()
-	spacer.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	hero.add_child(spacer)
-	var side: PanelContainer = UI.panel()
-	side.custom_minimum_size = Vector2(305, 0)
-	page.add_child(side)
-	var nav: VBoxContainer = VBoxContainer.new()
-	nav.add_theme_constant_override("separation", 12)
-	side.add_child(nav)
-	nav.add_child(UI.label("MISSION CONTROL", 22, Color("ffd477")))
-	nav.add_child(UI.label("Crew ready: %s" % ("YES ✓" if GameState.crew_confirmed else "SELECT YOUR CREW"), 15, UI.MUTED))
-	_add(nav, "ASSEMBLE 3 ASTRONAUTS", func() -> void: _open("crew_screen"))
-	_add(nav, "MISSIONS & PLANETS", func() -> void: _open("missions_screen"))
-	_add(nav, "FUEL & ROCKET SHOP", func() -> void: _open("workshop_screen"))
-	_add(nav, "TROPHIES & AWARDS", func() -> void: _open("rewards_screen"))
-	_add(nav, "SETTINGS", func() -> void: _open("settings_screen"))
-	_add(nav, "EARTH TRAINING (OPTIONAL)", func() -> void: GameState.new_game())
-	nav.add_child(UI.label("🌕 Moon after Earth orbit\n🔴 Mars after Moon + upgrades\n🪐 Europa, Titan and outer planets", 14, UI.MUTED))
+		_add_action(launch_content, "Launch from Earth", GameState.start_earth_launch, true, false)
 
-func _next_expedition() -> String:
-	var target: String = GameState.next_campaign_destination()
-	return "Replay a favorite" if target.is_empty() else GameState.Expedition.title(target)
+func _add_crew(grid: GridContainer) -> void:
+	var card: VBoxContainer = _card(grid, "Astronauts")
+	var crew_row: HBoxContainer = UI.row()
+	crew_row.custom_minimum_size.y = 77
+	card.add_child(crew_row)
+	for role: String in Crew.GROUPS:
+		var crew_id: String = GameState.crew_slots[role]
+		var member := VBoxContainer.new()
+		member.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		crew_row.add_child(member)
+		member.add_child(UI.menu_image(Crew.portrait(crew_id), Vector2(52, 52)))
+		var callsign: Label = UI.menu_caption(str(Crew.profile_for(crew_id)["name"]), 15, UI.MUTED)
+		callsign.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		member.add_child(callsign)
+	_add_action(card, "Select astronauts", _open.bind("crew_screen"))
 
-func _add(parent: VBoxContainer, caption: String, callback: Callable) -> void:
-	var button: Button = UI.button(caption)
-	button.custom_minimum_size.y = 55.0
-	parent.add_child(button)
-	button.pressed.connect(callback)
+func _add_rocket(grid: GridContainer) -> void:
+	var card: VBoxContainer = _card(grid, "Rockets")
+	var details: HBoxContainer = UI.row()
+	details.custom_minimum_size.y = 77
+	card.add_child(details)
+	details.add_child(UI.menu_image(Fleet.portrait(GameState.active_rocket), Vector2(60, 77)))
+	var current: Label = UI.label("%s equipped\nFuel cells  %d  ·  Repair kits  %d" % [
+		Fleet.entry(GameState.active_rocket)["name"], GameState.supplies["fuel_cell"], GameState.supplies["repair_kit"]
+	], 16, UI.MUTED)
+	current.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	current.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	details.add_child(current)
+	_add_action(card, "Select rocket", _open.bind("workshop_screen"))
+
+func _add_settings(grid: GridContainer) -> void:
+	var card: VBoxContainer = _card(grid, "Settings")
+	var assisted: bool = bool(GameState.settings.get("assisted_controls", true))
+	var summary: Label = UI.label("%s · %d FPS\nAudio, graphics and controls" % [
+		"Guided flight" if assisted else "Manual flight", int(GameState.settings.get("target_fps", 30))
+	], 16, UI.MUTED)
+	summary.custom_minimum_size.y = 77
+	summary.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	card.add_child(summary)
+	_add_action(card, "Open settings", _open.bind("settings_screen"))
+
+func _card(grid: GridContainer, title: String) -> VBoxContainer:
+	var tile: PanelContainer = UI.panel()
+	tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(tile)
+	var card := VBoxContainer.new()
+	card.add_theme_constant_override("separation", 9)
+	tile.add_child(card)
+	card.add_child(UI.menu_caption(title, 24, UI.ACCENT))
+	return card
+
+func _add_action(parent: Container, caption: String, callback: Callable, primary: bool = false, fill: bool = true) -> void:
+	var action: Button = UI.button(caption, primary)
+	action.custom_minimum_size = Vector2(205, 54)
+	action.size_flags_horizontal = Control.SIZE_EXPAND_FILL if fill else Control.SIZE_SHRINK_BEGIN
+	parent.add_child(action)
+	action.pressed.connect(callback)
 
 func _open(name: String) -> void:
 	get_tree().change_scene_to_file("res://scenes/ui/%s.tscn" % name)
 
+func _confirm_exit() -> void:
+	if is_instance_valid(_exit_dialog):
+		_exit_dialog.popup_centered(Vector2i(370, 168))
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		get_tree().quit()
+		_confirm_exit()

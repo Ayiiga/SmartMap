@@ -13,30 +13,16 @@ var _supply_buttons: Dictionary = {}
 var _fleet_buttons: Dictionary = {}
 
 func _ready() -> void:
-	UI.backdrop(self)
-	var margins: MarginContainer = MarginContainer.new()
-	margins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	for side: String in ["left", "right", "top", "bottom"]:
-		margins.add_theme_constant_override("margin_%s" % side, 20)
-	add_child(margins)
-	var page: VBoxContainer = VBoxContainer.new()
-	page.add_theme_constant_override("separation", 10)
-	margins.add_child(page)
-	page.add_child(UI.label("ROCKET WORKSHOP", 34, Color("f2ca70")))
-	_balance = UI.label("", 21, UI.ACCENT)
-	page.add_child(_balance)
-	_message = UI.label("Spend earned coins on supplies, rockets and upgrades.", 16, Color("a9f1d8"))
-	page.add_child(_message)
-	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	page.add_child(scroll)
-	var content_col: VBoxContainer = VBoxContainer.new()
-	content_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content_col.add_theme_constant_override("separation", 11)
-	scroll.add_child(content_col)
-	_add_supplies(content_col)
+	var frame: Dictionary = UI.menu_frame(self, "Rocket Workshop", _back)
+	var content_col: VBoxContainer = frame["body"]
+	_balance = UI.menu_caption("", 17, Color("ffda89"))
+	var header: HBoxContainer = frame["header"]
+	_balance.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	header.add_child(_balance)
+	_message = UI.label("Select a rocket for your next launch.", 17, UI.MUTED)
+	content_col.add_child(_message)
 	_add_fleet(content_col)
+	_add_supplies(content_col)
 	var design: PanelContainer = UI.panel()
 	content_col.add_child(design)
 	var design_col: VBoxContainer = VBoxContainer.new()
@@ -45,10 +31,10 @@ func _ready() -> void:
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 2
 	design_col.add_child(grid)
-	grid.add_child(UI.label("Fuel tanks 1–3", 18))
+	grid.add_child(UI.menu_caption("Fuel tanks 1–3", 18))
 	_tanks = _spinner(1, 3, int(GameState.rocket_design.get("fuel_tanks", 1)))
 	grid.add_child(_tanks)
-	grid.add_child(UI.label("Solid boosters 0–2", 18))
+	grid.add_child(UI.menu_caption("Solid boosters 0–2", 18))
 	_boosters = _spinner(0, 2, int(GameState.rocket_design.get("boosters", 0)))
 	grid.add_child(_boosters)
 	_summary = UI.label("", 17, UI.MUTED)
@@ -74,14 +60,9 @@ func _ready() -> void:
 		_upgrade_buttons[item] = button
 	_recalculate()
 	_refresh()
-	var buttons: HBoxContainer = UI.row()
-	page.add_child(buttons)
-	var next: Button = UI.button("MISSION MAP", true)
-	buttons.add_child(next)
+	var next: Button = UI.button("Mission map")
+	content_col.add_child(next)
 	next.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/ui/missions_screen.tscn"))
-	var exit: Button = UI.button("BACK TO MENU")
-	buttons.add_child(exit)
-	exit.pressed.connect(func() -> void: get_tree().change_scene_to_file(GameState.MENU))
 
 func _add_supplies(content_col: VBoxContainer) -> void:
 	content_col.add_child(UI.label("FLIGHT SUPPLIES · BUY WITH EARNED COINS", 23, UI.ACCENT))
@@ -100,11 +81,7 @@ func _add_supplies(content_col: VBoxContainer) -> void:
 
 func _add_fleet(content_col: VBoxContainer) -> void:
 	content_col.add_child(UI.label("ROCKET FLEET", 24, Color("f5ca6a")))
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 12)
-	grid.add_theme_constant_override("v_separation", 12)
-	content_col.add_child(grid)
+	var grid: GridContainer = UI.menu_grid(content_col, 2, 420)
 	for id: String in Fleet.IDS:
 		var model: Dictionary = Fleet.entry(id)
 		var card: PanelContainer = UI.panel()
@@ -179,7 +156,7 @@ func _buy_supply(item: String) -> void:
 	_refresh()
 
 func _refresh() -> void:
-	_balance.text = "GAME COINS: %d     |     ROCKET: %s     |     MARS: %s" % [GameState.coins, Fleet.entry(GameState.active_rocket)["name"], "UNLOCKED" if GameState.planet_unlocked("mars") else "ENGINE + LANDING GEAR LEVEL 2 REQUIRED"]
+	_balance.text = "%d coins  ·  %s equipped" % [GameState.coins, Fleet.entry(GameState.active_rocket)["name"]]
 	for item: String in _upgrade_buttons:
 		var button: Button = _upgrade_buttons[item] as Button
 		var level: int = int(GameState.upgrades.get(item, 1))
@@ -199,6 +176,9 @@ func _refresh() -> void:
 		buy.text = "OWN %d  ·  BUY %d COINS" % [count, price]
 		buy.disabled = count >= 20 or GameState.coins < price
 
+func _back() -> void:
+	get_tree().change_scene_to_file(GameState.MENU)
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		get_tree().change_scene_to_file(GameState.MENU)
+		_back()

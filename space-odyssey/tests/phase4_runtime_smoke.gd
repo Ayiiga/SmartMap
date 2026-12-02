@@ -24,6 +24,7 @@ func _run() -> void:
 	GameState.upgrades["landing_gear"] = 2
 	GameState.moon_eva_sample_collected = false
 	GameState.moon_eva_complete = false
+	await _check_compact_menu()
 	for name: String in ["main_menu", "crew_screen", "missions_screen", "workshop_screen", "rewards_screen", "settings_screen", "expedition_log"]:
 		await _probe("res://scenes/ui/%s.tscn" % name, name)
 	await _probe("res://scenes/world/launch_world.tscn", "launch_world")
@@ -72,16 +73,20 @@ func _probe(path: String, screen: String) -> void:
 	if not is_instance_valid(node):
 		failures.append("Scene disappeared unexpectedly: " + path)
 		return
+	if path.begins_with("res://scenes/ui/"):
+		_check_menu_frame(node, screen)
 	match screen:
 		"main_menu":
 			_expect_button(node, "LAUNCH FROM EARTH", screen)
-			_expect_button(node, "ASSEMBLE 3 ASTRONAUTS", screen)
+			_expect_button(node, "Select astronauts", screen)
+			_expect_button(node, "Select rocket", screen)
+			_expect_button(node, "Open settings", screen)
 			_expect_button(node, "MISSIONS & PLANETS", screen)
+			_expect_button(node, "Classic Rocket Pilot", screen)
 		"missions_screen":
 			_expect_button(node, "FLY TO THE MOON", screen)
 			_expect_button(node, "FLY TO MARS", screen)
 		"expedition_log":
-			_expect_button(node, "BACK TO MISSION CONTROL", screen)
 			var basalt: Label
 			for item: Node in node.find_children("*", "Label", true, false):
 				var label := item as Label
@@ -91,8 +96,10 @@ func _probe(path: String, screen: String) -> void:
 			if basalt == null or basalt.size.x < (basalt.get_parent() as Control).size.x * 0.7:
 				failures.append("Expedition Log specimen text does not fill its row")
 		"crew_screen":
-			_expect_button(node, "CONFIRM 3 CREW", screen)
-			_expect_button(node, "NAMBE", screen)
+			_expect_button(node, "Save crew", screen)
+			var starter: Button = node.get("_cards")["Flight Cadets:nambe"]
+			if not starter.disabled or "Selected" not in starter.text:
+				failures.append("The selected starter astronaut lacks a visible selected state")
 			_check_paid_crew(node)
 		"workshop_screen":
 			_expect_button(node, "SAVE ROCKET DESIGN", screen)
@@ -163,6 +170,48 @@ func _probe(path: String, screen: String) -> void:
 	get_tree().paused = false
 	node.queue_free()
 	await get_tree().process_frame
+
+func _check_compact_menu() -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(910, 440)
+	add_child(viewport)
+	for name: String in ["main_menu", "crew_screen", "workshop_screen", "settings_screen", "rewards_screen"]:
+		var menu: Control = load("res://scenes/ui/%s.tscn" % name).instantiate()
+		viewport.add_child(menu)
+		# Give nested containers time to adjust to the narrower viewport.
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_check_menu_frame(menu, name)
+		var scroll: ScrollContainer = menu.find_child("MenuScroll", true, false)
+		var body: Control = menu.find_child("MenuContent", true, false)
+		var back: Button = menu.find_child("MenuBack", true, false)
+		if scroll != null and body != null and back != null:
+			var header_position: Vector2 = back.get_global_rect().position
+			var wheel := InputEventMouseButton.new()
+			wheel.position = scroll.get_global_rect().get_center()
+			wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+			wheel.pressed = true
+			viewport.push_input(wheel, true)
+			await get_tree().process_frame
+			if scroll.scroll_vertical <= 0 or back.get_global_rect().position != header_position:
+				failures.append("%s must scroll without moving its compact header" % name)
+			if body.size.x > scroll.size.x + 1.0:
+				failures.append("%s content overflows its compact viewport horizontally" % name)
+		menu.queue_free()
+		await get_tree().process_frame
+	viewport.queue_free()
+	await get_tree().process_frame
+
+func _check_menu_frame(node: Node, screen: String) -> void:
+	var scroll: ScrollContainer = node.find_child("MenuScroll", true, false)
+	var back: Button = node.find_child("MenuBack", true, false)
+	if scroll == null or back == null or scroll.is_ancestor_of(back) or back.pressed.get_connections().is_empty():
+		failures.append("%s is missing a fixed, connected navigation button or a scrollable body" % screen)
+		return
+	if scroll.size.y < 120.0:
+		failures.append("%s header or footer obscures the scroll area" % screen)
+	if screen != "main_menu" and "Back" not in back.text:
+		failures.append("%s is missing a Back button" % screen)
 
 func _flight_and_surface(scene: Node, screen: String) -> void:
 	var moon: bool = screen == "photo_mission"

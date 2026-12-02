@@ -3,21 +3,13 @@ const UI = preload("res://scripts/ui/space_ui.gd")
 const Catalog = preload("res://scripts/core/expedition_catalog.gd")
 
 func _ready() -> void:
-	UI.backdrop(self)
-	var scroll := ScrollContainer.new()
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	add_child(scroll)
-	var panel := UI.panel()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(panel)
+	var frame: Dictionary = UI.menu_frame(self, "Expedition log", _back)
+	var body: VBoxContainer = frame["body"]
+	var panel: PanelContainer = UI.panel()
+	body.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 12)
 	panel.add_child(column)
-	var back := UI.button("BACK TO MISSION CONTROL")
-	back.pressed.connect(func() -> void: get_tree().change_scene_to_file(GameState.MENU))
-	column.add_child(back)
-	column.add_child(UI.label("EXPEDITION LOG", 34, UI.ACCENT))
 	column.add_child(UI.label("%d XP · %d/%d DISCOVERIES" % [GameState.expedition_xp(), GameState.discoveries.size(), Catalog.RECORDS.size() * 3], 18, UI.MUTED))
 	_add_destination(column, "moon")
 	for target: String in Catalog.DESTINATIONS:
@@ -84,3 +76,11 @@ func _open_destination(target: String, active: bool, completed: bool) -> void:
 			GameState.start_earth_launch()
 	else:
 		GameState.begin_photo_expedition(target)
+
+
+func _back() -> void:
+	get_tree().change_scene_to_file(GameState.MENU)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		_back()

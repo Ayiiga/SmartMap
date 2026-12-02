@@ -100,3 +100,84 @@ static func separator() -> HSeparator:
 	var s: HSeparator = HSeparator.new()
 	s.custom_minimum_size.y = 4
 	return s
+
+static func menu_frame(root: Control, title: String, back: Callable, back_text: String = "‹  Back") -> Dictionary:
+	backdrop(root)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for edge: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_%s" % edge, 18)
+	root.add_child(margin)
+	var layout := VBoxContainer.new()
+	layout.add_theme_constant_override("separation", 12)
+	margin.add_child(layout)
+
+	var top := panel()
+	var top_style: StyleBoxFlat = panel_style()
+	top_style.bg_color = Color("0c172b")
+	top_style.content_margin_top = 8
+	top_style.content_margin_bottom = 8
+	top.add_theme_stylebox_override("panel", top_style)
+	layout.add_child(top)
+	var header := row()
+	top.add_child(header)
+	var go_back: Button = button(back_text)
+	go_back.name = "MenuBack"
+	go_back.custom_minimum_size = Vector2(108, 48)
+	go_back.pressed.connect(back)
+	header.add_child(go_back)
+	if not title.is_empty():
+		var heading: Label = menu_caption(title, 28)
+		heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		heading.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		header.add_child(heading)
+
+	var scroll := ScrollContainer.new()
+	scroll.name = "MenuScroll"
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true
+	scroll.scroll_deadzone = 10
+	layout.add_child(scroll)
+	var thumb := StyleBoxFlat.new()
+	thumb.bg_color = Color("6585a9")
+	thumb.set_corner_radius_all(5)
+	thumb.content_margin_left = 4
+	thumb.content_margin_right = 4
+	var scrollbar: VScrollBar = scroll.get_v_scroll_bar()
+	scrollbar.add_theme_stylebox_override("grabber", thumb)
+	scrollbar.add_theme_stylebox_override("grabber_highlight", thumb)
+	scrollbar.add_theme_stylebox_override("grabber_pressed", thumb)
+
+	var body := VBoxContainer.new()
+	body.name = "MenuContent"
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 14)
+	scroll.add_child(body)
+	return {"layout": layout, "header": header, "scroll": scroll, "body": body}
+
+static func menu_grid(parent: Control, widest: int, min_column_width: float) -> GridContainer:
+	var grid := GridContainer.new()
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 12)
+	parent.add_child(grid)
+	var fit := func() -> void:
+		grid.columns = clampi(floori((parent.size.x + 12.0) / (min_column_width + 12.0)), 1, widest)
+	parent.resized.connect(fit)
+	fit.call()
+	return grid
+
+static func menu_image(texture: Texture2D, minimum: Vector2) -> TextureRect:
+	var image := TextureRect.new()
+	image.texture = texture
+	image.custom_minimum_size = minimum
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return image
+
+
+static func menu_caption(text: String, font_size: int, color: Color = FG) -> Label:
+	var caption: Label = label(text, font_size, color)
+	caption.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return caption
