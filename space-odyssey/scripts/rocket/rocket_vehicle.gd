@@ -9,6 +9,7 @@ signal orbit_reached
 signal failed(reason: String)
 const RocketMath = preload("res://scripts/rocket/rocket_math.gd")
 const RocketArt = preload("res://scripts/rocket/rocket_art.gd")
+const Fleet = preload("res://scripts/rocket/fleet_catalog.gd")
 
 enum Phase { READY, STAGE_ONE, SEPARATION, STAGE_TWO, ORBIT, FAILED }
 const TIME_SCALE: float = 2.3
@@ -37,6 +38,7 @@ var fuel_two_capacity_kg: float = 4500.0
 var stage_one_dry_kg: float = 0.0
 var boosters: int = 0
 var assisted: bool = true
+var rocket_id: String = Fleet.STARTER
 var _rocket_visual: Node3D
 var _lower_stage: Node3D
 var _flame: MeshInstance3D
@@ -53,6 +55,7 @@ func _ready() -> void:
 	configure(_design())
 	var state: Node = get_node_or_null("/root/GameState")
 	if state != null:
+		rocket_id = str(state.get("active_rocket"))
 		var opts: Variant = state.get("settings")
 		if opts is Dictionary:
 			assisted = bool(opts.get("assisted_controls", true))
@@ -209,13 +212,15 @@ func snapshot() -> Dictionary:
 		"fuel_one_kg": fuel_one_kg, "fuel_two_kg": fuel_two_kg,
 		"throttle": throttle, "pitch_deg": pitch_deg,
 		"heading_deg": heading_deg, "east_m": east_m, "north_m": north_m,
-		"flight_seconds": flight_seconds,
+		"flight_seconds": flight_seconds, "rocket": rocket_id,
 		"design": _design().duplicate(true)
 	}
 
 func restore(data: Dictionary) -> void:
 	if data.is_empty():
 		return
+	if int(data.get("phase", 0)) != Phase.READY:
+		rocket_id = str(data.get("rocket", Fleet.STARTER))
 	var saved_design: Variant = data.get("design", _design())
 	if saved_design is Dictionary:
 		configure(saved_design)
@@ -251,7 +256,7 @@ func restore(data: Dictionary) -> void:
 		_lower_stage.visible = phase != Phase.STAGE_TWO and phase != Phase.ORBIT
 
 func _build_rocket() -> void:
-	var pieces: Dictionary = RocketArt.build(self, boosters)
+	var pieces: Dictionary = RocketArt.build(self, boosters, rocket_id)
 	_rocket_visual = pieces["root"] as Node3D
 	_lower_stage = pieces["lower_stage"] as Node3D
 	_flame = pieces["flame"] as MeshInstance3D

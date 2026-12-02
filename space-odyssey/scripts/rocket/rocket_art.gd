@@ -2,16 +2,21 @@ extends RefCounted
 ## Reusable self-contained 3D rocket art. No downloads, textures, or external models.
 ## Smooth metal shapes, cockpit windows, safety stripes and visible engine hardware.
 
-static func build(parent: Node3D, booster_count: int = 2) -> Dictionary:
+const Fleet = preload("res://scripts/rocket/fleet_catalog.gd")
+
+static func build(parent: Node3D, booster_count: int = 2, rocket_id: String = Fleet.STARTER) -> Dictionary:
 	var root: Node3D = Node3D.new()
 	root.name = "RocketVisual"
+	var profile: Dictionary = Fleet.entry(rocket_id)
+	root.scale.x = float(profile["shape"])
+	root.scale.z = float(profile["shape"])
 	parent.add_child(root)
 	var lower: Node3D = Node3D.new()
 	lower.name = "LowerStage"
 	root.add_child(lower)
-	var hull: Material = _paint(Color("e4e9ee"), 0.36, 0.27)
+	var hull: Material = _paint(Color(profile["paint"]), 0.36, 0.27)
 	var dark: Material = _paint(Color("16232e"), 0.40, 0.23)
-	var copper: Material = _paint(Color("ba7745"), 0.32, 0.42)
+	var copper: Material = _paint(Color(profile["trim"]), 0.32, 0.42)
 	var steel: Material = _paint(Color("8296a7"), 0.31, 0.43)
 	var glass: Material = _paint(Color("163f52"), 0.16, 0.15)
 	_cylinder(lower, Vector3(0, 4.45, 0), 1.24, 7.35, hull)

@@ -43,3 +43,5 @@ The game crops and downscales these images for offline approach and survey views
 | nasa-enceladus.webp | NASA/JPL/Space Science Institute | [PIA11684](https://science.nasa.gov/photojournal/enceladus-leading-hemisphere/) |
 | nasa-triton.webp | NASA/JPL | [PIA02208](https://science.nasa.gov/photojournal/triton/) |
 | nasa-charon.webp | NASA/Johns Hopkins University Applied Physics Laboratory/Southwest Research Institute | [PIA19968](https://science.nasa.gov/photojournal/charon-in-enhanced-color/) |
+
+The fleet rocket and premium crew atlases are original game artwork. The rockets and astronauts are fictional.
