@@ -11,14 +11,14 @@ art = (ROOT / "scripts/rocket/rocket_art.gd").read_text()
 assert "func new_rocket_game()" in core
 assert "func start_launch_mission(" in core
 assert "if not training_complete:" not in core.split("func start_launch_mission(", 1)[1].split("func record_flight_step(", 1)[0]
-assert "LAUNCH ROCKET" in menu and "ASSEMBLE 3 ASTRONAUTS" in menu
-assert "EARTH TRAINING (OPTIONAL)" in menu
+assert "Launch from Earth" in menu and "Classic Rocket Pilot" in menu and "Select astronauts" in menu
+assert "Earth training" in menu
 assert "START ROCKET MISSION" in training
 assert 'RocketArt.build(self, 2)' in training
 assert "func _next_step()" in flight
 assert "ENTER EARTH ORBIT" in flight
 assert "_auto_step_timer" in flight
-assert "RocketArt.build(self, boosters)" in vehicle
+assert "RocketArt.build(self, boosters, rocket_id)" in vehicle
 assert "func _build_suit()" in astronaut and "CapsuleMesh" in astronaut
 assert "CylinderMesh" in art and "SphereMesh" in art
 assert "http" not in art and "http" not in astronaut

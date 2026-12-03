@@ -1,5 +1,5 @@
 extends RefCounted
-## Twelve original procedural astronaut styles in three mission roles.
+## Standard and premium astronaut profiles in three mission roles.
 ## No runtime downloads, remote assets or external character licences.
 const GROUPS: Dictionary = {
 	"Flight Cadets": ["nambe", "ndaani", "mambooda", "abiola"],
@@ -11,7 +11,12 @@ const IDS: Array[String] = [
 	"ayiiga", "atia", "mpoko", "yambilla",
 	"zuuri", "wendkuoni", "delwende", "regina"
 ]
+const PREMIUM_IDS: Array[String] = ["ama", "kwesi", "esi"]
+const PREMIUM_BY_ROLE: Dictionary = {"Flight Cadets": "ama", "Rocket Pilots": "kwesi", "Science Explorers": "esi"}
 const CREW: Dictionary = {
+	"ama": {"name": "Ama", "role": "Flight Cadet", "price": 450, "suit": "effaff", "trim": "27b2a4", "boots": "1e5965", "visor": "173447", "tip": "White and teal pressure suit"},
+	"kwesi": {"name": "Kwesi", "role": "Rocket Pilot", "price": 650, "suit": "6356b4", "trim": "f3bd63", "boots": "2d244a", "visor": "221e44", "tip": "Indigo and gold pressure suit"},
+	"esi": {"name": "Esi", "role": "Science Explorer", "price": 600, "suit": "f2c19c", "trim": "b46843", "boots": "653c47", "visor": "3b2535", "tip": "Copper and ivory pressure suit"},
 	"nambe": {"name": "Nambe", "role": "Flight Cadet", "suit": "dce8f0", "trim": "2787b8", "boots": "eea24e", "visor": "102941", "tip": "Blue-white suit"},
 	"ndaani": {"name": "Ndaani", "role": "Flight Cadet", "suit": "f5ead6", "trim": "278a91", "boots": "8d6b53", "visor": "102941", "tip": "Cream-and-teal suit"},
 	"mambooda": {"name": "Mambooda", "role": "Flight Cadet", "suit": "b5dbf2", "trim": "d77f30", "boots": "775c57", "visor": "102941", "tip": "Sky-blue suit"},
@@ -29,7 +34,30 @@ const LEGACY_NAMES: Dictionary = {"nova": "nambe", "kofi": "ayiiga", "zuri": "zu
 
 static func normalize_id(crew_id: String) -> String:
 	var canonical: String = str(LEGACY_NAMES.get(crew_id.to_lower(), crew_id.to_lower()))
-	return canonical if canonical in IDS else "nambe"
+	return canonical if CREW.has(canonical) else "nambe"
 
 static func profile_for(crew_id: String) -> Dictionary:
 	return CREW[normalize_id(crew_id)]
+
+static func members(role: String) -> Array:
+	return GROUPS.get(role, []) + [PREMIUM_BY_ROLE[role]] if PREMIUM_BY_ROLE.has(role) else []
+
+static func price(crew_id: String) -> int:
+	return int(CREW.get(crew_id, {}).get("price", 0))
+
+static func eva_tint(crew_id: String) -> Color:
+	return Color.WHITE.lerp(Color(profile_for(crew_id)["trim"]), 0.26) if crew_id in PREMIUM_IDS else Color.WHITE
+
+static func portrait(crew_id: String) -> Texture2D:
+	var tile := AtlasTexture.new()
+	var premium: int = PREMIUM_IDS.find(crew_id)
+	if premium >= 0:
+		tile.atlas = load("res://assets/textures/premium-crew.webp") as Texture2D
+		var width: float = tile.atlas.get_width() / 3.0
+		tile.region = Rect2(premium * width, 0, width, tile.atlas.get_height())
+	else:
+		tile.atlas = load("res://assets/textures/crew-portraits.webp") as Texture2D
+		var slot: int = maxi(0, IDS.find(crew_id))
+		tile.region = Rect2((slot % 4) * 100, floori(float(slot) / 4.0) * 100, 100, 100)
+	tile.filter_clip = true
+	return tile
