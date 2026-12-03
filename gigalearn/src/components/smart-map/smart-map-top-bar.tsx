@@ -104,7 +104,7 @@ export function SmartMapTopBar({ onLayersClick, onSearchClick }: SmartMapTopBarP
         <Link
           href="/search"
           onClick={onSearchClick}
-          className="mx-auto flex min-h-[44px] max-w-xl flex-1 items-center gap-2 rounded-full border border-white/12 bg-[#12182F]/90 px-4 py-2 shadow-inner"
+          className="mx-auto flex min-h-[44px] min-w-0 max-w-xl flex-1 items-center gap-2 rounded-full border border-white/12 bg-[#12182F]/90 px-2.5 py-2 shadow-inner sm:px-4"
         >
           <Search className="h-4 w-4 shrink-0 text-slate-400" />
           <span className="truncate text-sm text-slate-400">
@@ -147,12 +147,12 @@ export function SmartMapTopBar({ onLayersClick, onSearchClick }: SmartMapTopBarP
 
         <Link
           href="/gigaorbit"
-          aria-label="Discover GigaOrbit"
+          aria-label="Open GigaOrbit"
           title="GigaOrbit: Beyond Earth"
-          className="flex shrink-0 items-center gap-1 rounded-xl border border-cyan-400/30 bg-cyan-300/10 px-2.5 py-2 text-xs font-bold text-cyan-100 transition hover:bg-cyan-300/20"
+          className="flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-cyan-400/30 bg-cyan-300/10 px-2.5 py-2 text-xs font-bold text-cyan-100 transition hover:bg-cyan-300/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
         >
-          <Rocket className="h-4 w-4" />
-          <span className="hidden lg:inline">GigaOrbit</span>
+          <Rocket aria-hidden="true" className="h-4 w-4 shrink-0" />
+          <span>GigaOrbit</span>
         </Link>
 
         {/* Country + notifications */}
