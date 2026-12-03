@@ -60,7 +60,12 @@ func _draw() -> void:
 		direction = "FLY FORWARD" if gap >= 0.0 else "FLY BACK"
 		var km: int = roundi(absf(gap) * MissionRange.FLYBY_KM[_target] / 100.0)
 		direction += " · %s km" % MissionRange.grouped(km)
-	var title: String = "%s  ·  %s" % ["REPLAY BEACON" if _claimed_before else TITLES[index], direction]
+	var reward_label: String = TITLES[index]
+	if _claimed_before:
+		reward_label = "REPLAY BEACON"
+	elif index == 1 and int(GameState.supplies.get("fuel_cell", 0)) >= 20:
+		reward_label = "FUEL INVENTORY FULL"
+	var title: String = "%s  ·  %s" % [reward_label, direction]
 	var font: Font = ThemeDB.fallback_font
 	var width: float = font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 22.0
 	var label_x: float = clampf(beacon.x - width * 0.5, 8.0, size.x - width - 8.0)

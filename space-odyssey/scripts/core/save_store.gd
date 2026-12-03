@@ -3,7 +3,7 @@ extends RefCounted
 const FILE_PATH: String = "user://odyssey_save.json"
 const TEMP_PATH: String = "user://odyssey_save.tmp"
 const BACKUP_PATH: String = "user://odyssey_save.backup.json"
-const VERSION: int = 1
+const VERSION: int = 2
 
 static func available() -> bool:
 	return not load_data().is_empty()
@@ -19,7 +19,7 @@ static func save_data(payload: Dictionary) -> bool:
 	var wrapper: Dictionary = {
 		"save_version": VERSION,
 		"checksum": serialized.sha256_text(),
-		"payload": payload
+		"payload": serialized
 	}
 	var file: FileAccess = FileAccess.open(TEMP_PATH, FileAccess.WRITE)
 	if file == null:
@@ -74,12 +74,25 @@ static func _read_verified(path: String) -> Dictionary:
 	if not parsed is Dictionary:
 		return {}
 	var envelope: Dictionary = parsed
-	if int(envelope.get("save_version", -1)) != VERSION:
-		return {}
 	var payload: Variant = envelope.get("payload")
-	if not payload is Dictionary:
-		return {}
-	var computed: String = JSON.stringify(payload).sha256_text()
-	if str(envelope.get("checksum", "")) != computed:
-		return {}
-	return payload
+	var checksum: String = str(envelope.get("checksum", ""))
+	match int(envelope.get("save_version", -1)):
+		VERSION:
+			# Hash the original JSON string, before the parser converts integers to floats.
+			if payload is String and payload.sha256_text() == checksum:
+				var decoded: Variant = JSON.parse_string(payload)
+				if decoded is Dictionary:
+					return decoded
+		1:
+			if payload is Dictionary:
+				if JSON.stringify(payload).sha256_text() == checksum:
+					return payload
+				# Godot's v1 writer sorted wrapper keys. Verify the original payload bytes
+				# when parsing changed the representation of numbers.
+				var prefix: String = '{"checksum":"%s","payload":' % checksum
+				var suffix: String = ',"save_version":1}'
+				if raw.begins_with(prefix) and raw.ends_with(suffix):
+					var original: String = raw.substr(prefix.length(), raw.length() - prefix.length() - suffix.length())
+					if original.sha256_text() == checksum:
+						return payload
+	return {}

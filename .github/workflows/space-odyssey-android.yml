@@ -111,6 +111,15 @@ jobs:
             exit 1
           fi
           grep -q 'PASS: Main menu, crew' /tmp/odyssey-ui.log
+      - name: Verify purchases and progress across a cold restart
+        run: |
+          set -euo pipefail
+          export XDG_DATA_HOME="$(mktemp -d)"
+          trap 'rm -rf "$XDG_DATA_HOME"' EXIT
+          for phase in write read; do
+            timeout 40s godot --headless --path . res://tests/save_persistence_smoke.tscn -- "$phase" | tee "/tmp/odyssey-save-${phase}.log"
+            grep -Fxq "PASS: Offline save persistence $phase" "/tmp/odyssey-save-${phase}.log"
+          done
       - name: Create disposable debug-signing key
         run: |
           set -eu
