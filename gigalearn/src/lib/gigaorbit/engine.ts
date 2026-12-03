@@ -1,4 +1,5 @@
 import { STARTER_ROCKETS, isRocketId, rocketFor, type RocketId } from "./fleet";
+import { readTrial, readTrialRecords, type Trial, type TrialRecords } from "./trials";
 
 /** GigaOrbit web mission rules — deterministic, network-free, and independently testable.
  * Flight distances are time-compressed arcade simulation values, not orbital mechanics.
@@ -11,6 +12,7 @@ export type Sample = { x: number; z: number };
 export type Mission = {
   destination: Destination;
   rocketId: RocketId;
+  trial?: Trial;
   stage: Stage;
   mode: HandlingMode;
   seconds: number;
@@ -42,6 +44,7 @@ export type PilotProgress = {
   version: 1;
   equippedRocket: RocketId;
   ownedRockets: RocketId[];
+  trialRecords: TrialRecords;
   xp: number;
   credits: number;
   completed: Destination[];
@@ -77,7 +80,7 @@ export const destinations: { name: string; status: string; playable: boolean; bo
 export function newProgress(): PilotProgress {
   // A one-time virtual starter budget supports repairs before any mission completion.
   return {
-    version: 1, equippedRocket: "pioneer", ownedRockets: [...STARTER_ROCKETS],
+    version: 1, equippedRocket: "pioneer", ownedRockets: [...STARTER_ROCKETS], trialRecords: {},
     xp: 0, credits: 250, completed: [], bestMoon: 0, bestMars: 0, mode: "explorer",
     hull: 100, upgrades: { tank: 0, armor: 0, suit: 0 },
     inventory: { fuelCell: 0, repairKit: 0 }, badges: [], milestones: [], flights: 0,
@@ -162,6 +165,11 @@ export function advance(mission: Mission, input: ControlInput, rawDelta: number)
     f.fuel = Math.max(0, f.fuel - dt * (0.85 * rocket.burn * f.throttle + (input.boost ? 1.8 : 0)));
     if (f.fuel <= 0) return { ...f, stage: "failed", message: "Rocket ran out of fuel before orbit. Restart for free." };
     if (f.altitudeKm >= ORBIT_ALTITUDE_KM && f.staged) {
+      if (f.trial?.id === "ascent") {
+        return f.fuel / f.maxFuel >= 0.7
+          ? { ...f, stage: "complete", message: "Orbit reached with at least 70% fuel." }
+          : { ...f, stage: "failed", message: "Orbit reached below the fuel target. Use less boost on your next attempt." };
+      }
       return { ...f, stage: "orbit", speed: 7600, altitudeKm: ORBIT_ALTITUDE_KM, message: "Earth orbit achieved! Begin the planetary transfer." };
     }
     if (f.altitudeKm >= STAGE_ALTITUDE_KM && !f.staged) f.message = "Ready for STAGE SEPARATION — tap STAGE!";
@@ -190,6 +198,11 @@ export function advance(mission: Mission, input: ControlInput, rawDelta: number)
     f.fuel = Math.max(0, f.fuel - dt * (f.throttle * 0.75 + (input.brake ? 0.7 : 0)));
     if (f.landingAltitude <= 0) {
       if (f.gear && f.descent <= 7 && Math.abs(f.offset) <= 13) {
+        if (f.trial?.id === "touchdown") {
+          return f.descent <= 4.5 && Math.abs(f.offset) <= 6
+            ? { ...f, stage: "complete", message: "Precise landing confirmed." }
+            : { ...f, stage: "failed", message: "Safe touchdown, outside the trial targets. Aim for 6 m and 4.5 m/s." };
+        }
         return { ...f, landingAltitude: 0, descent: 0, stage: "eva", evaX: 0, evaZ: 0, evaY: 0, evaVelocity: 0, samples: 0, message: "Touchdown confirmed! Explore the surface and collect samples." };
       }
       return { ...f, stage: "failed", message: !f.gear ? "Landing gear was not deployed. Try again!" : f.descent > 7 ? "Touchdown too fast. Use BRAKE and thrust earlier." : "Missed the landing zone. Steer closer to center." };
@@ -199,7 +212,7 @@ export function advance(mission: Mission, input: ControlInput, rawDelta: number)
   return f;
 }
 export function award(progress: PilotProgress, mission: Mission): PilotProgress {
-  if (mission.stage !== "complete") return progress;
+  if (mission.stage !== "complete" || mission.trial) return progress;
   if (progress.completed.includes(mission.destination)) return progress;
   const next = {
     ...progress,
@@ -225,6 +238,7 @@ export function restoreProgress(raw: string | null): PilotProgress {
     return {
       ...defaults,
       ownedRockets,
+      trialRecords: readTrialRecords(p.trialRecords),
       equippedRocket: isRocketId(p.equippedRocket) && ownedRockets.includes(p.equippedRocket) ? p.equippedRocket : defaults.equippedRocket,
       xp: Math.max(0, Number(p.xp) || 0),
       // Old saved pilots (before the shop) receive the starter grant exactly once.
@@ -260,6 +274,7 @@ export function restoreMission(raw: string | null): Mission | null {
       return {
         ...defaults, ...f,
         rocketId: defaults.rocketId,
+        trial: readTrial(f.trial),
         maxFuel: Number.isFinite(f.maxFuel) && f.maxFuel >= defaults.maxFuel ? Math.min(f.maxFuel, defaults.maxFuel + 60) : defaults.maxFuel,
         maxHull: Number.isFinite(f.maxHull) && f.maxHull >= 100 ? Math.min(f.maxHull, 160) : 100,
         hull: Number.isFinite(f.hull) ? Math.max(30, Math.min(160, f.hull)) : 100,

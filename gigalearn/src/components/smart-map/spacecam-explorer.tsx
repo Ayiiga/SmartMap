@@ -181,7 +181,7 @@ export function SpaceCamExplorer() {
       {/* Top bar */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between p-3 sm:p-5">
         <Link
-          href="/"
+          href="/map"
           className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-slate-950/75 px-3 py-2 text-sm font-bold shadow-lg backdrop-blur"
           aria-label="Return to Smart Map"
         >

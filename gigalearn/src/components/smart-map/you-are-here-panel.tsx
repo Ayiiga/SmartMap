@@ -64,7 +64,7 @@ export function YouAreHerePanel({ coordinates, label, className }: YouAreHerePan
                     </div>
                     <div className="flex shrink-0 gap-1.5">
                       <Link
-                        href="/"
+                        href="/map"
                         onClick={() => setSelectedPlaceId(place.id)}
                         className="rounded-xl bg-[#1E293B] px-2.5 py-1.5 text-[10px] font-bold text-white"
                       >

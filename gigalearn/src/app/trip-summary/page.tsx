@@ -111,7 +111,7 @@ function TripSummaryContent() {
           New route
         </Link>
         <Link
-          href="/"
+          href="/map"
           className="rounded-2xl bg-slate-100 px-5 py-3 text-sm font-bold dark:bg-white/10"
         >
           Home

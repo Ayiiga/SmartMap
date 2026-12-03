@@ -1,0 +1,45 @@
+.scene {
+  position: relative;
+  width: min(192px, 36vh);
+  aspect-ratio: 1;
+  margin: 0 auto 18px;
+}
+
+.planet {
+  position: absolute;
+  inset: 19%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 28% 24%, #b7e4ff 0%, #548bba 22%, #17477b 52%, #071327 76%);
+  box-shadow: 0 0 28px #3a89ce85, inset 0 0 9px #70bef2;
+}
+
+.track,
+.orbit {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+}
+
+.track {
+  border: 1px solid #79bdf969;
+}
+
+.orbit {
+  animation: orbit 2.6s linear infinite;
+}
+
+.rocket {
+  position: absolute;
+  bottom: 50%;
+  left: -19px;
+  transform: translateY(50%) rotate(42deg);
+  filter: drop-shadow(-4px 6px 5px #409ddd);
+}
+
+@keyframes orbit {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .orbit { animation: none; }
+}

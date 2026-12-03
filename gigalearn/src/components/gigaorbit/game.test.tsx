@@ -3,13 +3,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GigaOrbitGame from "./game";
 
+vi.mock("./launch-splash", () => ({ LaunchSplash: () => null }));
+
 // Test real DOM interaction without installing new test dependencies or WebGL.
 vi.mock("next/dynamic", () => ({
   default: () => function SceneStub() { return <div data-testid="mission-3d-scene" />; },
 }));
 vi.mock("next/image", () => ({
   default: (props: Record<string, unknown>) => {
-    const { fill: _fill, priority: _priority, sizes: _sizes, ...attributes } = props;
+    const { fill: _fill, priority: _priority, sizes: _sizes, unoptimized: _unoptimized, ...attributes } = props;
     return <img {...(attributes as React.ImgHTMLAttributes<HTMLImageElement>)} alt={String(props.alt ?? "")} />;
   },
 }));

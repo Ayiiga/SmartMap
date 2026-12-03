@@ -26,7 +26,7 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       // Game HTML should never be held indefinitely by an old PWA navigation cache.
-      ...["/gigaorbit", "/gigaorbit/play", "/gigaorbit/version"].map((source) => ({
+      ...["/", "/gigaorbit", "/gigaorbit/play", "/gigaorbit/version"].map((source) => ({
         source,
         headers: [{ key: "Cache-Control", value: "no-cache, max-age=0, must-revalidate" }],
       })),
@@ -40,7 +40,7 @@ const nextConfig: NextConfig = {
       },
       {
         source: "/manifest.json",
-        headers: [{ key: "Cache-Control", value: "public, max-age=86400" }],
+        headers: [{ key: "Cache-Control", value: "no-cache, max-age=0, must-revalidate" }],
       },
       {
         source: "/images/:path*",
@@ -51,31 +51,31 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       // Legacy education routes
-      { source: "/learn", destination: "/", permanent: false },
-      { source: "/learn/:path*", destination: "/", permanent: false },
+      { source: "/learn", destination: "/map", permanent: false },
+      { source: "/learn/:path*", destination: "/map", permanent: false },
       { source: "/gigaphonics", destination: "/search", permanent: false },
       { source: "/gigamath", destination: "/navigate", permanent: false },
       { source: "/ai-tutor", destination: "/ai-assistant", permanent: false },
       { source: "/quests", destination: "/dashboard", permanent: false },
       { source: "/progress", destination: "/profile", permanent: false },
       { source: "/achievements", destination: "/profile", permanent: false },
-      { source: "/games", destination: "/", permanent: false },
+      { source: "/games", destination: "/map", permanent: false },
       { source: "/stories", destination: "/community", permanent: false },
       { source: "/vocabulary", destination: "/search", permanent: false },
       { source: "/grammar", destination: "/search", permanent: false },
       { source: "/parents", destination: "/about", permanent: false },
       { source: "/teachers", destination: "/about", permanent: false },
-      { source: "/ecosystems/:path*", destination: "/", permanent: false },
+      { source: "/ecosystems/:path*", destination: "/map", permanent: false },
       { source: "/certificates", destination: "/profile", permanent: false },
       // Legacy GigaTrend TV / media routes → Smart Map
       { source: "/breaking", destination: "/community", permanent: false },
-      { source: "/live-tv", destination: "/", permanent: false },
+      { source: "/live-tv", destination: "/map", permanent: false },
       { source: "/watch", destination: "/navigate", permanent: false },
-      { source: "/live-radio", destination: "/", permanent: false },
+      { source: "/live-radio", destination: "/map", permanent: false },
       { source: "/videos", destination: "/search", permanent: false },
       { source: "/trending", destination: "/dashboard", permanent: false },
       { source: "/sports", destination: "/navigate", permanent: false },
-      { source: "/world-cup-2026", destination: "/", permanent: false },
+      { source: "/world-cup-2026", destination: "/map", permanent: false },
       { source: "/entertainment", destination: "/search", permanent: false },
       { source: "/technology", destination: "/search", permanent: false },
       { source: "/africa", destination: "/dashboard/admin", permanent: false },
@@ -120,20 +120,28 @@ const withPwaConfig = withPWA({
   dest: "public",
   disable: process.env.NODE_ENV === "development" || isGithubPages,
   register: true,
+  dynamicStartUrl: false,
+  reloadOnOnline: false,
+  fallbacks: { document: "/offline" },
   workboxOptions: {
     skipWaiting: true,
     clientsClaim: true,
-    navigateFallback: "/offline",
-    navigateFallbackDenylist: [/^\/api\//, /^\/_next\/data\//],
+    // Include direct game entry points in the same atomic install as the root and assets.
+    manifestTransforms: [
+      async (entries, compilation) => ({
+        manifest: [
+          ...entries,
+          ...["/gigaorbit", "/gigaorbit/play"].map((url) => ({ url, revision: (compilation as { hash: string }).hash, size: 0 })),
+        ],
+        warnings: [],
+      }),
+    ],
+    maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
     runtimeCaching: [
       {
-        urlPattern: /\/gigaorbit(?:\/play)?(?:\?.*)?$/i,
-        handler: "NetworkFirst",
-        options: {
-          cacheName: "gigaorbit-game-navigation-v3",
-          networkTimeoutSeconds: 5,
-          expiration: { maxEntries: 4, maxAgeSeconds: 2 * 24 * 60 * 60 },
-        },
+        urlPattern: ({ request, sameOrigin }) => sameOrigin && request.mode === "navigate",
+        handler: "NetworkOnly",
+        options: { precacheFallback: { fallbackURL: "/offline" } },
       },
       {
         urlPattern: /^https:\/\/.*\.supabase\.co\/.*/i,

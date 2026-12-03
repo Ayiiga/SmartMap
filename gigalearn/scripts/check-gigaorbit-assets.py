@@ -33,7 +33,7 @@ for name in sorted(ASSETS):
     assert 10_000 < len(body) < 5_000_000, f"Invalid image size for {name}"
     assert body[:4] == b"RIFF" and body[8:12] == b"WEBP", f"Not a WebP binary: {name}"
     # The rendered spacecraft and terrain replaced the old static flight mockups.
-    if name in {"gigaorbit-icon.webp", "launch-cockpit.webp", "mission-flow.webp", "earth-orbit.webp"}:
+    if name in {"launch-rocket.webp", "astronaut-eva.webp", "earth-orbit.webp"}:
         assert f"/gigaorbit/{name}" in sources, f"Image not wired into playable game: {name}"
 
 for token in ("GigaOrbitGame", "from \"@/components/gigaorbit/game\""):

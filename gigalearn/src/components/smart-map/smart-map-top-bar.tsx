@@ -72,7 +72,7 @@ export function SmartMapTopBar({ onLayersClick, onSearchClick }: SmartMapTopBarP
     >
       <div className="mx-auto flex max-w-[1600px] items-center gap-2 px-2 py-2 sm:gap-3 sm:px-4 sm:py-2.5">
         {/* Logo */}
-        <Link href="/" className="flex shrink-0 items-center gap-2">
+        <Link href="/map" className="flex shrink-0 items-center gap-2">
           <SmartMapLogo size="sm" />
           <div className="hidden min-w-0 sm:block">
             <div className="flex items-center gap-1.5">

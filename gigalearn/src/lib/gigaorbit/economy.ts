@@ -1,4 +1,5 @@
 import { rocketFor, type RocketId } from "./fleet";
+import { FLIGHT_TRIALS, type Trial } from "./trials";
 import { type Destination, type Mission, type PilotProgress, newMission } from "./engine";
 
 // All amounts are fictional in-game credits. No money, gambling, or cash prizes.
@@ -109,5 +110,41 @@ export function recordSuccess(progress: PilotProgress, mission: Mission): PilotP
   return { ...progress,
     hull: Math.max(30, Math.min(mission.maxHull, mission.hull)),
     flights: progress.flights + 1,
+  };
+}
+
+export function prepareTrial(trial: Trial, progress: PilotProgress): Mission {
+  const mission = { ...preparedMission("moon", progress), trial };
+  const variation = trial.day % 5;
+  if (trial.id === "ascent") {
+    return { ...mission, altitudeKm: 14 + variation, speed: 95, throttle: 0.72 };
+  }
+  if (trial.id === "touchdown") {
+    return {
+      ...mission, staged: true, stage: "landing", landingAltitude: 160 + variation * 4,
+      descent: 7.8, offset: (variation % 2 ? -1 : 1) * (8 + variation), throttle: 0.28,
+    };
+  }
+  return { ...mission, stage: "eva", staged: true, landingAltitude: 0, descent: 0 };
+}
+
+export function recordTrial(progress: PilotProgress, mission: Mission): { progress: PilotProgress; coins: number } {
+  const trial = mission.trial;
+  if (!trial || mission.stage !== "complete") return { progress, coins: 0 };
+  const previous = progress.trialRecords[trial.id];
+  const discipline = FLIGHT_TRIALS.find(({ id }) => id === trial.id);
+  if (!discipline || !Number.isFinite(mission.seconds) || mission.seconds < 0) return { progress, coins: 0 };
+  const coins = !previous || trial.day > previous.day ? discipline.coins : 0;
+  return {
+    progress: {
+      ...progress,
+      credits: progress.credits + coins,
+      xp: progress.xp + (coins ? 20 : 0),
+      trialRecords: {
+        ...progress.trialRecords,
+        [trial.id]: { day: Math.max(previous?.day ?? trial.day, trial.day), seconds: Math.min(previous?.seconds ?? mission.seconds, mission.seconds) },
+      },
+    },
+    coins,
   };
 }
