@@ -4,71 +4,44 @@ import { Canvas, useFrame } from "@react-three/fiber";
 import { Suspense, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { type Mission, SAMPLE_POINTS } from "@/lib/gigaorbit/engine";
+import { rocketFor, type RocketId } from "@/lib/gigaorbit/fleet";
+import { RocketModel } from "./rocket-model";
 
-function Rocket({ flame = true, lander = false }: { flame?: boolean; lander?: boolean }) {
-  const silver = "#c8d6eb";
+function Lander({ flame, gear }: { flame: boolean; gear: boolean }) {
   return (
     <group>
-      <mesh castShadow position={[0, 0.1, 0]}>
-        <cylinderGeometry args={[lander ? 0.75 : 0.47, lander ? 0.78 : 0.61, lander ? 1.65 : 3.2, 16]} />
-        <meshStandardMaterial color={silver} roughness={0.34} metalness={0.62} />
+      <mesh>
+        <cylinderGeometry args={[0.57, 0.82, 1.15, 8]} />
+        <meshStandardMaterial color="#b99e58" metalness={0.42} roughness={0.45} />
       </mesh>
-      <mesh position={[0, lander ? 1.2 : 2.05, 0]}>
-        <coneGeometry args={[lander ? 0.75 : 0.47, lander ? 0.45 : 1.15, 16]} />
-        <meshStandardMaterial color={lander ? "#f8fafc" : "#ef7338"} metalness={0.42} roughness={0.26} />
+      <mesh position={[0, 0.65, 0]}>
+        <cylinderGeometry args={[0.35, 0.55, 0.67, 8]} />
+        <meshStandardMaterial color="#e2e5e4" roughness={0.41} />
       </mesh>
-      <mesh position={[0, 0.65, 0.50]}>
-        <boxGeometry args={[0.6, 0.15, 0.075]} />
-        <meshStandardMaterial color="#1b91dd" emissive="#044a84" emissiveIntensity={0.65} />
+      <mesh position={[0, 0.65, 0.45]}>
+        <boxGeometry args={[0.45, 0.22, 0.1]} />
+        <meshStandardMaterial color="#1e3c51" roughness={0.21} />
       </mesh>
-      {[-1, 1].map((side) => (
-        <group key={side} position={[side * (lander ? 0.95 : 0.65), -0.75, 0]}>
-          {lander ? (
-            <>
-              <mesh rotation={[0, 0, side * 0.42]}>
-                <cylinderGeometry args={[0.055, 0.075, 2.3, 8]} />
-                <meshStandardMaterial color="#e6cf81" metalness={0.4} />
-              </mesh>
-              <mesh position={[side * 0.50, -1.02, 0]}>
-                <boxGeometry args={[0.75, 0.12, 0.66]} />
-                <meshStandardMaterial color="#e9cf79" />
-              </mesh>
-            </>
-          ) : (
-            <>
-              <mesh>
-                <cylinderGeometry args={[0.22, 0.3, 2.7, 12]} />
-                <meshStandardMaterial color="#ecf1f8" metalness={0.42} />
-              </mesh>
-              <mesh position={[0, 1.46, 0]}>
-                <coneGeometry args={[0.22, 0.53, 12]} />
-                <meshStandardMaterial color="#ef7338" />
-              </mesh>
-              <mesh position={[0, -0.9, 0]} rotation={[0, 0, -side * 0.14]}>
-                <boxGeometry args={[0.12, 1.15, 0.8]} />
-                <meshStandardMaterial color="#62aefb" metalness={0.25} />
-              </mesh>
-            </>
-          )}
+      <mesh position={[0, -0.71, 0]}>
+        <cylinderGeometry args={[0.19, 0.31, 0.32, 24]} />
+        <meshStandardMaterial color="#495461" roughness={0.43} />
+      </mesh>
+      {gear && [0, 1, 2, 3].map((index) => (
+        <group key={index} rotation={[0, Math.PI * (index + 0.5) / 2, 0]}>
+          <mesh position={[0.76, -0.65, 0]} rotation={[0, 0, 0.55]}>
+            <cylinderGeometry args={[0.035, 0.06, 1.1, 8]} />
+            <meshStandardMaterial color="#d9cfaf" />
+          </mesh>
+          <mesh position={[1.04, -1.15, 0]}>
+            <cylinderGeometry args={[0.2, 0.25, 0.08, 12]} />
+            <meshStandardMaterial color="#9c8a62" />
+          </mesh>
         </group>
       ))}
-      <mesh position={[0, lander ? -0.95 : -1.63, 0]}>
-        <cylinderGeometry args={[0.36, 0.25, 0.22, 14]} />
-        <meshStandardMaterial color="#43556b" metalness={0.85} />
-      </mesh>
-      {flame && (
-        <group position={[0, lander ? -1.5 : -2.13, 0]}>
-          <mesh>
-            <coneGeometry args={[lander ? 0.30 : 0.46, lander ? 1.2 : 1.9, 12]} />
-            <meshBasicMaterial color="#49e7ff" transparent opacity={0.75} />
-          </mesh>
-          <mesh position={[0, 0.35, 0]}>
-            <coneGeometry args={[0.20, 1.1, 12]} />
-            <meshBasicMaterial color="#fff7ae" transparent opacity={0.92} />
-          </mesh>
-          <pointLight color="#58e4ff" intensity={3} distance={8} />
-        </group>
-      )}
+      {flame && <mesh position={[0, -1.33, 0]} rotation={[0, 0, Math.PI]}>
+        <coneGeometry args={[0.24, 0.96, 18]} />
+        <meshBasicMaterial color="#ffcf84" transparent opacity={0.77} depthWrite={false} />
+      </mesh>}
     </group>
   );
 }
@@ -189,18 +162,59 @@ function Terrain({ mars }: { mars: boolean }) {
   );
 }
 
-function CelestialBody({ mars }: { mars: boolean }) {
+function LaunchPad() {
   return (
-    <group position={[0, -3.2, -12]}>
-      <mesh>
-        <sphereGeometry args={[5.2, 30, 24]} />
-        <meshStandardMaterial color={mars ? "#b35a36" : "#2265ad"} roughness={0.8} metalness={0.05} />
+    <group position={[0, -3.4, 0]}>
+      <mesh rotation={[-Math.PI / 2, 0, 0]}>
+        <planeGeometry args={[100, 100]} />
+        <meshStandardMaterial color="#3d4a47" roughness={1} />
       </mesh>
-      <mesh position={[0, 0, 0.07]}>
-        <sphereGeometry args={[5.31, 30, 24]} />
-        <meshBasicMaterial color={mars ? "#efaa65" : "#2b9fe7"} transparent opacity={0.1} />
+      <mesh position={[0, 0.35, 0]}>
+        <cylinderGeometry args={[2.5, 2.9, 0.7, 12]} />
+        <meshStandardMaterial color="#737b81" roughness={0.87} />
       </mesh>
+      <group position={[-3.1, 0, -2]}>
+        {[-0.42, 0.42].map((x) => (
+          <mesh key={x} position={[x, 2.6, 0]}>
+            <boxGeometry args={[0.12, 5.2, 0.32]} />
+            <meshStandardMaterial color="#6c757a" />
+          </mesh>
+        ))}
+        {Array.from({ length: 7 }, (_, i) => (
+          <mesh key={i} position={[0, 0.43 + i * 0.68, 0]} rotation={[0, 0, (i % 2 === 0 ? 1 : -1) * 0.67]}>
+            <boxGeometry args={[1.06, 0.09, 0.19]} />
+            <meshStandardMaterial color="#858e95" />
+          </mesh>
+        ))}
+      </group>
     </group>
+  );
+}
+
+function FlightLighting() {
+  return <>
+    <hemisphereLight args={["#dceaff", "#5e6370", 1.15]} />
+    <directionalLight position={[-5, 6, 7]} color="#fff0dc" intensity={2.9} />
+    <directionalLight position={[4, 1, -5]} color="#a2c7ff" intensity={2.2} />
+  </>;
+}
+
+function PreviewRocket({ id }: { id: RocketId }) {
+  const rotation = useRef<THREE.Group>(null);
+  useFrame((_, dt) => {
+    if (rotation.current) rotation.current.rotation.y += dt * 0.32;
+  });
+  return <group ref={rotation} position={[0, -0.3, 0]} rotation={[0, 0.3, 0.05]}><RocketModel design={rocketFor(id)} /></group>;
+}
+
+export function FleetPreview({ rocketId }: { rocketId: RocketId }) {
+  return (
+    <Canvas aria-hidden gl={{ alpha: true, antialias: false, powerPreference: "low-power" }} dpr={1}
+      camera={{ position: [2.6, 1.8, 11], fov: 31 }}
+      fallback={<div className="grid h-full place-items-center text-sm text-slate-300">3D preview requires WebGL.</div>}>
+      <FlightLighting />
+      <PreviewRocket id={rocketId} />
+    </Canvas>
   );
 }
 
@@ -220,7 +234,7 @@ function SceneElements({ mission }: { mission: Mission }) {
       camera.lookAt(location.x, 0.2, location.z - 5.2);
     } else {
       let y = 0.3;
-      if (mission.stage === "launch") y = Math.min(1.5, mission.altitudeKm / 90);
+      if (mission.stage === "launch") y = Math.min(0.65, mission.altitudeKm / 72);
       if (mission.stage === "landing") y = -0.25 + Math.min(2.2, mission.landingAltitude / 195);
       if (craft.current) {
         craft.current.position.lerp(new THREE.Vector3(mission.stage === "landing" ? mission.offset * 0.07 : Math.sin(mission.heading / 38) * 1.0, y, 0), smooth * 2);
@@ -228,21 +242,21 @@ function SceneElements({ mission }: { mission: Mission }) {
         craft.current.rotation.y = THREE.MathUtils.lerp(craft.current.rotation.y, mission.heading / 140, smooth * 2);
         craft.current.rotation.x = THREE.MathUtils.lerp(craft.current.rotation.x, (mission.pitch ?? 0) / 80, smooth * 2);
       }
-      camera.position.lerp(new THREE.Vector3(2.6, surface ? 4.6 : 2.5, surface ? 12 : 10.6), smooth);
+      camera.position.lerp(new THREE.Vector3(2.6, surface ? 4.6 : 1.75, surface ? 12 : 11.9), smooth);
       camera.lookAt(0, surface ? 0.2 : 0.8, surface ? -4 : 0);
     }
   });
 
   return (
     <>
-      <ambientLight intensity={1.25} />
-      <directionalLight position={[9, 17, 9]} intensity={2.0} color={mars ? "#ffe1c3" : "#deebff"} />
-      <pointLight position={[2, 3, 7]} color="#53d8ff" intensity={8} distance={28} />
-      <SpaceStars />
-      {surface ? <Terrain mars={mars} /> : <CelestialBody mars={mars} />}
+      <FlightLighting />
+      {mission.stage === "launch" && mission.altitudeKm < 6 ? <LaunchPad /> : <SpaceStars />}
+      {surface && <Terrain mars={mars} />}
       {!isEva && (
         <group ref={craft} scale={mission.stage === "landing" ? 0.9 : 1.0}>
-          <Rocket lander={mission.stage === "landing"} flame={mission.stage !== "orbit" && (mission.stage !== "landing" || mission.throttle > 0.05)} />
+          {mission.stage === "landing"
+            ? <Lander gear={mission.gear} flame={mission.throttle > 0.05 && mission.fuel > 0} />
+            : <RocketModel design={rocketFor(mission.rocketId)} staged={mission.staged} throttle={mission.stage === "orbit" || mission.fuel <= 0 ? 0 : mission.throttle} />}
         </group>
       )}
       {isEva && (
@@ -259,7 +273,7 @@ function SceneElements({ mission }: { mission: Mission }) {
               </group>
             )
           ))}
-          <group position={[2.1, -0.7, 1.4]} scale={0.6}><Rocket lander flame={false} /></group>
+          <group position={[2.1, -0.7, 1.4]} scale={0.6}><Lander gear flame={false} /></group>
           <LunarRover />
         </>
       )}
@@ -271,6 +285,7 @@ export function GigaOrbitScene({ mission }: { mission: Mission }) {
   return (
     <Canvas
       aria-label="Interactive three-dimensional rocket and astronaut view"
+      fallback={<div className="grid h-full place-items-center pb-16 text-sm text-slate-300">3D view requires WebGL. Flight controls are still available.</div>}
       gl={{ alpha: true, antialias: false, powerPreference: "low-power" }}
       dpr={[1, 1.5]}
       camera={{ position: [2.6, 2.5, 10.6], fov: 49, near: 0.1, far: 380 }}

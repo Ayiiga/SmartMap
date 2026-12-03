@@ -1,3 +1,4 @@
+import { rocketFor, type RocketId } from "./fleet";
 import { type Destination, type Mission, type PilotProgress, newMission } from "./engine";
 
 // All amounts are fictional in-game credits. No money, gambling, or cash prizes.
@@ -32,9 +33,24 @@ export function buyItem(progress: PilotProgress, id: ShopItem): { progress: Pilo
   }
   return { progress: next, ok: true, message: `${item.name} purchased for ${price} coins.` };
 }
+export function equipRocket(progress: PilotProgress, id: RocketId): { progress: PilotProgress; ok: boolean; message: string } {
+  const rocket = rocketFor(id);
+  if (progress.ownedRockets.includes(id)) {
+    return { progress: { ...progress, equippedRocket: id }, ok: true, message: `${rocket.name} equipped for new missions.` };
+  }
+  if (progress.credits < rocket.price) {
+    return { progress, ok: false, message: `You need ${rocket.price - progress.credits} more coins to unlock ${rocket.name}.` };
+  }
+  return {
+    progress: { ...progress, credits: progress.credits - rocket.price, ownedRockets: [...progress.ownedRockets, id], equippedRocket: id },
+    ok: true,
+    message: `${rocket.name} unlocked and equipped for new missions.`,
+  };
+}
+
 export function preparedMission(destination: Destination, progress: PilotProgress): Mission {
-  const mission = newMission(destination, progress.mode);
-  const maxFuel = 100 + progress.upgrades.tank * 20;
+  const mission = newMission(destination, progress.mode, progress.equippedRocket);
+  const maxFuel = mission.maxFuel + progress.upgrades.tank * 20;
   const maxHull = 100 + progress.upgrades.armor * 20;
   return {
     ...mission, fuel: maxFuel, maxFuel, maxHull,

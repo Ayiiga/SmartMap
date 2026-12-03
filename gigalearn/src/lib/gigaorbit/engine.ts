@@ -1,3 +1,5 @@
+import { STARTER_ROCKETS, isRocketId, rocketFor, type RocketId } from "./fleet";
+
 /** GigaOrbit web mission rules — deterministic, network-free, and independently testable.
  * Flight distances are time-compressed arcade simulation values, not orbital mechanics.
  */
@@ -8,6 +10,7 @@ export type ControlInput = { x: number; y: number; boost: boolean; brake: boolea
 export type Sample = { x: number; z: number };
 export type Mission = {
   destination: Destination;
+  rocketId: RocketId;
   stage: Stage;
   mode: HandlingMode;
   seconds: number;
@@ -37,6 +40,8 @@ export type Mission = {
 };
 export type PilotProgress = {
   version: 1;
+  equippedRocket: RocketId;
+  ownedRockets: RocketId[];
   xp: number;
   credits: number;
   completed: Destination[];
@@ -54,6 +59,8 @@ export const SAMPLE_POINTS: Record<Destination, Sample[]> = {
   moon: [{ x: -4, z: -9 }, { x: 6, z: -18 }],
   mars: [{ x: -6, z: -11 }, { x: 8, z: -19 }, { x: -3, z: -26 }],
 };
+export const STAGE_ALTITUDE_KM = 25;
+export const ORBIT_ALTITUDE_KM = 120;
 export const MAX_X = 45;
 export const MAX_Z = 45;
 export const destinations: { name: string; status: string; playable: boolean; body: string }[] = [
@@ -70,15 +77,17 @@ export const destinations: { name: string; status: string; playable: boolean; bo
 export function newProgress(): PilotProgress {
   // A one-time virtual starter budget supports repairs before any mission completion.
   return {
-    version: 1, xp: 0, credits: 250, completed: [], bestMoon: 0, bestMars: 0, mode: "explorer",
+    version: 1, equippedRocket: "pioneer", ownedRockets: [...STARTER_ROCKETS],
+    xp: 0, credits: 250, completed: [], bestMoon: 0, bestMars: 0, mode: "explorer",
     hull: 100, upgrades: { tank: 0, armor: 0, suit: 0 },
     inventory: { fuelCell: 0, repairKit: 0 }, badges: [], milestones: [], flights: 0,
   };
 }
-export function newMission(destination: Destination = "moon", mode: HandlingMode = "explorer"): Mission {
+export function newMission(destination: Destination = "moon", mode: HandlingMode = "explorer", rocketId: RocketId = "pioneer"): Mission {
+  const { fuel } = rocketFor(rocketId);
   return {
-    destination, stage: "launch", mode, seconds: 0, altitudeKm: 0, speed: 0,
-    fuel: 100, maxFuel: 100, hull: 100, maxHull: 100, suitLevel: 0,
+    destination, rocketId, stage: "launch", mode, seconds: 0, altitudeKm: 0, speed: 0,
+    fuel, maxFuel: fuel, hull: 100, maxHull: 100, suitLevel: 0,
     throttle: 0.80, heading: 0, pitch: 0, staged: false, transfer: 0,
     landingAltitude: destination === "moon" ? 500 : 620, descent: 8,
     offset: 5, gear: false, evaX: 0, evaZ: 0, evaY: 0, evaVelocity: 0, samples: 0, awarded: false,
@@ -108,8 +117,8 @@ export function interact(mission: Mission): Mission {
   return { ...mission, stage: "complete", message: "Mission complete! Research samples returned safely." };
 }
 export function action(mission: Mission, name: "stage" | "transfer" | "gear" | "retry" | "eva"): Mission {
-  if (name === "retry") return newMission(mission.destination, mission.mode);
-  if (name === "stage" && mission.stage === "launch" && mission.altitudeKm >= 25 && !mission.staged) {
+  if (name === "retry") return newMission(mission.destination, mission.mode, mission.rocketId);
+  if (name === "stage" && mission.stage === "launch" && mission.altitudeKm >= STAGE_ALTITUDE_KM && !mission.staged) {
     return { ...mission, staged: true, fuel: Math.min(mission.maxFuel, mission.fuel + 15), message: "Stage separated! Upper engine online." };
   }
   if (name === "transfer" && mission.stage === "orbit") {
@@ -138,28 +147,30 @@ export function advance(mission: Mission, input: ControlInput, rawDelta: number)
     f.evaZ = Math.max(-MAX_Z, Math.min(MAX_Z, f.evaZ + input.y / magnitude * movement * dt));
     return f;
   }
+  const rocket = rocketFor(f.rocketId);
   f.throttle = Math.max(0, Math.min(1, f.throttle + input.throttleDelta * dt * 0.72));
-  f.heading = Math.max(-45, Math.min(45, f.heading + input.x * dt * (f.mode === "pilot" ? 40 : 26)));
-  f.pitch = Math.max(-35, Math.min(35, (f.pitch ?? 0) - input.y * dt * (f.mode === "pilot" ? 38 : 26)));
+  f.heading = Math.max(-45, Math.min(45, f.heading + input.x * dt * (f.mode === "pilot" ? 40 : 26) * rocket.agility));
+  f.pitch = Math.max(-35, Math.min(35, (f.pitch ?? 0) - input.y * dt * (f.mode === "pilot" ? 38 : 26) * rocket.agility));
   if (f.mode === "explorer" && Math.abs(input.y) < 0.08) f.pitch *= Math.max(0, 1 - dt * 0.7);
   if (f.mode === "explorer" && Math.abs(input.x) < 0.08) f.heading *= Math.max(0, 1 - dt * 0.55);
   if (f.stage === "launch") {
     const pitchEfficiency = Math.max(0.7, 1 - Math.abs(f.pitch) / 110);
-    const acceleration = (f.staged ? 24 : 19) * f.throttle * pitchEfficiency - 5.5 + (input.boost ? 12 : 0);
+    const acceleration = (f.staged ? 24 : 19 * rocket.thrust) * f.throttle * pitchEfficiency - 5.5 + (input.boost ? 12 : 0);
     f.speed = Math.max(0, Math.min(900, f.speed + acceleration * dt));
-    f.altitudeKm += f.speed * dt * 0.07;
-    f.fuel = Math.max(0, f.fuel - dt * (0.85 * f.throttle + (input.boost ? 1.8 : 0)));
-    if (f.fuel <= 0 && f.altitudeKm < 120) return { ...f, stage: "failed", message: "Rocket ran out of fuel before orbit. Restart for free." };
-    if (f.altitudeKm >= 120 && f.staged) {
-      return { ...f, stage: "orbit", speed: 7600, altitudeKm: 120, message: "Earth orbit achieved! Begin the planetary transfer." };
+    const nextAltitude = f.altitudeKm + f.speed * dt * 0.07;
+    f.altitudeKm = f.staged ? nextAltitude : Math.min(ORBIT_ALTITUDE_KM - 1, nextAltitude);
+    f.fuel = Math.max(0, f.fuel - dt * (0.85 * rocket.burn * f.throttle + (input.boost ? 1.8 : 0)));
+    if (f.fuel <= 0) return { ...f, stage: "failed", message: "Rocket ran out of fuel before orbit. Restart for free." };
+    if (f.altitudeKm >= ORBIT_ALTITUDE_KM && f.staged) {
+      return { ...f, stage: "orbit", speed: 7600, altitudeKm: ORBIT_ALTITUDE_KM, message: "Earth orbit achieved! Begin the planetary transfer." };
     }
-    if (f.altitudeKm >= 45 && !f.staged) f.message = "Ready for STAGE SEPARATION — tap STAGE!";
+    if (f.altitudeKm >= STAGE_ALTITUDE_KM && !f.staged) f.message = "Ready for STAGE SEPARATION — tap STAGE!";
     return f;
   }
   if (f.stage === "transfer") {
     const alignment = Math.max(0.35, 1 - (Math.abs(f.heading) + Math.abs(f.pitch)) / 125);
     f.transfer = Math.min(100, f.transfer + dt * (2.6 + f.throttle * 3.5) * alignment);
-    f.fuel = Math.max(0, f.fuel - dt * (0.40 * f.throttle + (input.boost ? 1.1 : 0)));
+    f.fuel = Math.max(0, f.fuel - dt * (0.40 * rocket.burn * f.throttle + (input.boost ? 1.1 : 0)));
     if (input.boost && f.fuel > 0) f.transfer = Math.min(100, f.transfer + dt * 4.5);
     if (f.transfer >= 100) {
       return { ...f, stage: "landing", landingAltitude: f.destination === "moon" ? 500 : 620,
@@ -207,8 +218,14 @@ export function restoreProgress(raw: string | null): PilotProgress {
   try {
     const p = JSON.parse(raw) as Partial<PilotProgress>;
     if (p.version !== 1) return defaults;
+    const ownedRockets = Array.from(new Set([
+      ...STARTER_ROCKETS,
+      ...(Array.isArray(p.ownedRockets) ? p.ownedRockets.filter(isRocketId) : []),
+    ]));
     return {
       ...defaults,
+      ownedRockets,
+      equippedRocket: isRocketId(p.equippedRocket) && ownedRockets.includes(p.equippedRocket) ? p.equippedRocket : defaults.equippedRocket,
       xp: Math.max(0, Number(p.xp) || 0),
       // Old saved pilots (before the shop) receive the starter grant exactly once.
       credits: Math.max(0, Number(p.credits) || 0) + (p.inventory === undefined ? 250 : 0),
@@ -239,10 +256,11 @@ export function restoreMission(raw: string | null): Mission | null {
       && ["launch", "orbit", "transfer", "landing", "eva"].includes(f.stage)
       && Number.isFinite(f.altitudeKm) && Number.isFinite(f.fuel) && Number.isFinite(f.evaZ)
       && Number.isFinite(f.evaX) && Number.isFinite(f.throttle) && Number.isFinite(f.landingAltitude)) {
-      const defaults = newMission(f.destination, f.mode === "pilot" ? "pilot" : "explorer");
+      const defaults = newMission(f.destination, f.mode === "pilot" ? "pilot" : "explorer", isRocketId(f.rocketId) ? f.rocketId : "pioneer");
       return {
         ...defaults, ...f,
-        maxFuel: Number.isFinite(f.maxFuel) && f.maxFuel >= 100 ? Math.min(f.maxFuel, 160) : 100,
+        rocketId: defaults.rocketId,
+        maxFuel: Number.isFinite(f.maxFuel) && f.maxFuel >= defaults.maxFuel ? Math.min(f.maxFuel, defaults.maxFuel + 60) : defaults.maxFuel,
         maxHull: Number.isFinite(f.maxHull) && f.maxHull >= 100 ? Math.min(f.maxHull, 160) : 100,
         hull: Number.isFinite(f.hull) ? Math.max(30, Math.min(160, f.hull)) : 100,
         suitLevel: Number.isFinite(f.suitLevel) ? Math.max(0, Math.min(3, f.suitLevel)) : 0,

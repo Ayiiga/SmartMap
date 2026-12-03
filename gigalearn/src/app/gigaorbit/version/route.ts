@@ -1,12 +1,15 @@
 import { NextResponse } from "next/server";
+import { FLEET } from "@/lib/gigaorbit/fleet";
 
 export const dynamic = "force-dynamic";
 export function GET() {
   return NextResponse.json({
     app: "GigaOrbit",
-    release: "play-economy-2026-11-22",
+    release: "landscape-fleet-2026-12-03",
     playable: true,
     workshop: true,
+    fleetSize: FLEET.length,
+    flightOrientation: "landscape",
     virtualAwards: true,
     entry: "/gigaorbit/play",
     note: "Version identifies this source build, not a certified public deployment.",
