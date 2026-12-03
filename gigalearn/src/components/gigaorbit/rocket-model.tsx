@@ -132,7 +132,14 @@ export function RocketModel({ design, staged = false, throttle = 0 }: { design: 
   const separation = useRef({ staged, time: staged ? 3 : 0 });
   useFrame((_, dt) => {
     if (!booster.current) return;
-    if (separation.current.staged !== staged) separation.current = { staged, time: 0 };
+    if (separation.current.staged !== staged) {
+      separation.current = { staged, time: 0 };
+      if (!staged) {
+        booster.current.visible = true;
+        booster.current.position.set(0, 0, 0);
+        booster.current.rotation.set(0, 0, 0);
+      }
+    }
     if (staged) {
       separation.current.time += dt;
       const t = separation.current.time;
