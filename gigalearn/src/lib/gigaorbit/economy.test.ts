@@ -91,7 +91,7 @@ it("migrates older pilots and preserves the selected vehicle and flight characte
   const legacy = { ...newProgress(), equippedRocket: undefined, ownedRockets: undefined };
   const restored = restoreProgress(JSON.stringify(legacy));
   expect(restored.ownedRockets).toEqual(["pioneer", "swift"]);
-  expect(new Set(FLEET.map((rocket) => rocket.id)).size).toBe(6);
+  expect(new Set(FLEET.map((rocket) => rocket.id)).size).toBe(10);
 
   const atlas = equipRocket(restored, "atlas");
   expect(atlas.progress.credits).toBe(restored.credits - 180);

@@ -11,6 +11,8 @@ export function GET() {
     workshop: true,
     fleetSize: FLEET.length,
     flightOrientation: "landscape",
+    automaticLandscape: true,
+    rotatedCockpitFallback: true,
     virtualAwards: true,
     entry: "/",
     offlineAfterInitialDownload: true,

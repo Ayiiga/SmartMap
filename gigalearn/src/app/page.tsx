@@ -3,7 +3,7 @@ import GigaOrbitGame from "@/components/gigaorbit/game";
 
 export const metadata: Metadata = {
   title: { absolute: "GigaOrbit: Beyond Earth | Offline Space Game" },
-  description: "Launch six rockets, land on the Moon and Mars and beat your flight records in GigaOrbit, an offline space game by Giga3 AI.",
+  description: "Launch ten rockets, land on the Moon and Mars and beat your flight records in GigaOrbit, an offline space game by Giga3 AI.",
   openGraph: {
     title: "GigaOrbit: Beyond Earth",
     description: "An offline space game by Giga3 AI.",
