@@ -108,8 +108,12 @@ func _refresh() -> void:
 	_confirm.disabled = not GameState.ready_crew()
 
 func _save_crew() -> void:
-	if not GameState.confirm_crew():
+	if not GameState.ready_crew():
 		_summary.text = "Choose one member for each of the three crew roles."
+		return
+	if not GameState.confirm_crew():
+		_recruitment_message.text = "Could not save your crew. Please try again."
+		_recruitment_message.show()
 		return
 	_back()
 

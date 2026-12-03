@@ -192,8 +192,11 @@ func repair_lander_checkpoint(planet: String) -> bool:
 func confirm_crew() -> bool:
 	if not ready_crew():
 		return false
+	var previous: bool = crew_confirmed
 	crew_confirmed = true
-	save_local()
+	if not save_local():
+		crew_confirmed = previous
+		return false
 	return true
 
 func assign_crew(role: String, crew_id: String) -> bool:
@@ -302,12 +305,14 @@ func claim_flight_pickup(target: String, index: int) -> bool:
 	var key: String = "%s:%d" % [target, index]
 	var earned: int = 0
 	if not flight_pickups.has(key):
+		if index == 1 and int(supplies.get("fuel_cell", 0)) >= 20:
+			return false
 		flight_pickups[key] = true
 		match index:
 			0, 2, 4:
 				earned = 25
 				coins += earned
-			1: supplies["fuel_cell"] = mini(20, int(supplies.get("fuel_cell", 0)) + 1)
+			1: supplies["fuel_cell"] = int(supplies.get("fuel_cell", 0)) + 1
 			3, 5: science_points += 20
 	attempt[str(index)] = earned
 	attempted_pickups[target] = attempt

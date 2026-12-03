@@ -39,6 +39,6 @@ for key in ('moon_eva_complete', 'moon_eva_sample_collected', 'moon_eva_position
     assert f'"{key}":' in state
     assert f'data.get("{key}"' in state
 assert 'FILE_PATH: String = "user://odyssey_save.json"' in store
-assert 'VERSION: int = 1' in store
+assert 'VERSION: int = 2' in store
 print("PASS: GigaOrbit branding, package/save compatibility, steering, Moon EVA, sample return and offline contracts")
 print("NOT VERIFIED: actual Earth-to-Moon gameplay, physical phone touch/FPS, production release")
