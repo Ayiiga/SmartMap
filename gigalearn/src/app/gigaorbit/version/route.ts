@@ -12,6 +12,7 @@ export function GET() {
     fleetSize: FLEET.length,
     flightOrientation: "landscape",
     automaticLandscape: true,
+    installedDisplay: "fullscreen",
     rotatedCockpitFallback: true,
     virtualAwards: true,
     entry: "/",

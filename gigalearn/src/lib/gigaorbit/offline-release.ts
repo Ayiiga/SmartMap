@@ -1,1 +1,1 @@
-export const ORBIT_RELEASE = "landscape-advanced-fleet-2026-12-03";
+export const ORBIT_RELEASE = "fullscreen-landscape-2026-12-03";

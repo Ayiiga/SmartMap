@@ -5,7 +5,7 @@
   "description": "An offline space game with rocket launches, planetary expeditions and flight trials.",
   "start_url": "/",
   "scope": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#030919",
   "theme_color": "#030919",
   "orientation": "landscape",
