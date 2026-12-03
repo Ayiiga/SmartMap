@@ -191,6 +191,41 @@ function LaunchPad() {
   );
 }
 
+function TransferPlanet({ mars, progress }: { mars: boolean; progress: number }) {
+  const body = useRef<THREE.Mesh>(null);
+  const geometry = useMemo(() => {
+    const sphere = new THREE.SphereGeometry(3.15, 72, 48);
+    const vertex = sphere.getAttribute("position");
+    const colors = new Float32Array(vertex.count * 3);
+    const high = new THREE.Color(mars ? "#cd8454" : "#abb1b9");
+    const low = new THREE.Color(mars ? "#6c3728" : "#505968");
+    const shade = new THREE.Color();
+    for (let i = 0; i < vertex.count; i++) {
+      const x = vertex.getX(i);
+      const y = vertex.getY(i);
+      const z = vertex.getZ(i);
+      const bands = Math.sin(x * 1.9 + Math.cos(z * 3.2)) * Math.cos(y * 2.6 - z * 2);
+      const terrain = Math.sin(z * 7 + x * 4) * Math.cos(y * 9 - x * 2.5);
+      const fine = Math.sin(x * 31 + y * 17) * Math.sin(z * 24 - y * 29);
+      const polar = mars ? Math.max(0, (Math.abs(y) - 2.65) * 0.9) : 0;
+      shade.copy(low).lerp(high, THREE.MathUtils.clamp(0.57 + bands * 0.23 + terrain * 0.12 + fine * 0.05 + polar, 0, 1));
+      shade.toArray(colors, i * 3);
+    }
+    sphere.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    return sphere;
+  }, [mars]);
+  useFrame((_, dt) => {
+    if (body.current) body.current.rotation.y += dt * 0.035;
+  });
+  return (
+    <group position={[4.9, 2.8, -18]} scale={0.50 + progress * 0.010}>
+      <mesh ref={body} geometry={geometry}>
+        <meshStandardMaterial vertexColors roughness={0.96} />
+      </mesh>
+    </group>
+  );
+}
+
 function FlightLighting() {
   return <>
     <hemisphereLight args={["#dceaff", "#5e6370", 1.15]} />
@@ -251,6 +286,7 @@ function SceneElements({ mission }: { mission: Mission }) {
     <>
       <FlightLighting />
       {mission.stage === "launch" && mission.altitudeKm < 6 ? <LaunchPad /> : <SpaceStars />}
+      {mission.stage === "transfer" && <TransferPlanet mars={mars} progress={mission.transfer} />}
       {surface && <Terrain mars={mars} />}
       {!isEva && (
         <group ref={craft} scale={mission.stage === "landing" ? 0.9 : 1.0}>

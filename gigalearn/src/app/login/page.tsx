@@ -44,7 +44,7 @@ function LoginForm() {
   };
 
   const handleDemo = () => {
-    router.push("/");
+    router.push("/map");
   };
 
   return (

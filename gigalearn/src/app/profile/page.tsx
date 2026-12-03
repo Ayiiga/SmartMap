@@ -93,7 +93,7 @@ export default function ProfilePage() {
           </div>
 
           <Link
-            href="/"
+            href="/map"
             onClick={() => hapticTap()}
             className="mt-5 inline-block text-sm font-bold text-[#60A5FA] transition-colors hover:text-white"
           >

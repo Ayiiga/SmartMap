@@ -238,7 +238,7 @@ export default function SearchPage() {
                     </div>
                     <div className="flex flex-col gap-2">
                       <Link
-                        href="/"
+                        href="/map"
                         onClick={() => selectGlobal(result)}
                         className="rounded-xl bg-[#0A0F1E] px-3 py-2 text-center text-xs font-bold text-white"
                       >
@@ -293,7 +293,7 @@ export default function SearchPage() {
                     </div>
                     <div className="flex flex-col gap-2">
                       <Link
-                        href="/"
+                        href="/map"
                         onClick={() => {
                           hapticTap();
                           setSelectedPlaceId(place.id);

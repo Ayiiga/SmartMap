@@ -1,24 +1,16 @@
-"use client";
+import type { Metadata } from "next";
+import GigaOrbitGame from "@/components/gigaorbit/game";
 
-import dynamic from "next/dynamic";
-import { HomeOverlay } from "@/components/smart-map/home-overlay";
-
-const MapView = dynamic(() => import("@/components/smart-map/map-view").then((m) => m.MapView), {
-  ssr: false,
-  loading: () => (
-    <div className="grid h-full place-items-center bg-[#0A0E23] text-white">
-      <p className="font-display text-xl font-bold">Opening Smart Map…</p>
-    </div>
-  ),
-});
-const MapFloatingControls = dynamic(() => import("@/components/smart-map/map-floating-controls").then((m) => m.MapFloatingControls), { ssr: false });
+export const metadata: Metadata = {
+  title: { absolute: "GigaOrbit: Beyond Earth | Offline Space Game" },
+  description: "Launch six rockets, land on the Moon and Mars and beat your flight records in GigaOrbit, an offline space game by Giga3 AI.",
+  openGraph: {
+    title: "GigaOrbit: Beyond Earth",
+    description: "An offline space game by Giga3 AI.",
+    images: [{ url: "/gigaorbit/mission-control-icon-512.png", width: 512, height: 512, alt: "A rocket orbiting an illuminated blue planet" }],
+  },
+};
 
 export default function HomePage() {
-  return (
-    <div className="relative h-[100dvh] w-full overflow-hidden bg-[#0A0E23]">
-      <MapView hideDefaultControls />
-      <MapFloatingControls />
-      <HomeOverlay />
-    </div>
-  );
+  return <GigaOrbitGame />;
 }

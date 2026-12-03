@@ -35,7 +35,7 @@ export default function OfflinePage() {
           className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl border border-[#1E293B] bg-[#141C2F] text-sm font-bold text-white"
         >
           <MapPin className="h-4 w-4" />
-          Open cached map
+          Play GigaOrbit
         </Link>
       </div>
     </div>

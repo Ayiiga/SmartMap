@@ -6,7 +6,7 @@ import { Map, Search, Navigation, Rocket, Shield, User } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Map", icon: Map, match: (p: string) => p === "/" },
+  { href: "/map", label: "Map", icon: Map, match: (p: string) => p === "/map" },
   { href: "/search", label: "Search", icon: Search, match: (p: string) => p.startsWith("/search") },
   { href: "/navigate", label: "Navigate", icon: Navigation, match: (p: string) => p.startsWith("/navigate") },
   { href: "/spacecam", label: "SpaceCam", icon: Rocket, match: (p: string) => p.startsWith("/spacecam") },

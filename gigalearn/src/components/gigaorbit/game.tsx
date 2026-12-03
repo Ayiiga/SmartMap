@@ -2,7 +2,6 @@
 
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   advance, action, award, canChoose, canInteract, destinations, interact,
@@ -11,9 +10,13 @@ import {
 } from "@/lib/gigaorbit/engine";
 import {
   AWARDS, STORE, buyItem, claimAward, itemPrice, preparedMission,
-  recordCrash, recordSuccess, applyConsumable, equipRocket, type ShopItem,
+  recordCrash, recordSuccess, applyConsumable, equipRocket, prepareTrial, recordTrial, type ShopItem,
 } from "@/lib/gigaorbit/economy";
 import { FLEET, rocketFor, type RocketId } from "@/lib/gigaorbit/fleet";
+import { FLIGHT_TRIALS, missionDay, type Trial } from "@/lib/gigaorbit/trials";
+import { ORBIT_RELEASE } from "@/lib/gigaorbit/offline-release";
+import { LaunchSplash } from "./launch-splash";
+import { OfflineStatus } from "./offline-status";
 
 const Scene = dynamic(() => import("./scene").then((mod) => mod.GigaOrbitScene), {
   ssr: false,
@@ -23,7 +26,7 @@ const FleetPreview = dynamic(() => import("./scene").then((mod) => mod.FleetPrev
   ssr: false,
   loading: () => <div className="grid h-full place-items-center text-sm text-slate-300">Loading spacecraft preview…</div>,
 });
-type View = "menu" | "game" | "map" | "help" | "settings" | "workshop" | "awards";
+type View = "menu" | "game" | "map" | "help" | "settings" | "workshop" | "awards" | "trials";
 type MoveAxis = { x: number; y: number };
 const PROGRESS_KEY = "gigaorbit_web_pilot_v1";
 const MISSION_KEY = "gigaorbit_web_mission_v1";
@@ -96,7 +99,9 @@ function objective(mission: Mission): string {
   }
   if (mission.stage === "orbit") return "Orbit achieved! Begin the next transfer.";
   if (mission.stage === "transfer") return `Pilot toward ${mission.destination === "moon" ? "the Moon" : "Mars"} and complete the transfer burn.`;
-  if (mission.stage === "landing") return "Deploy landing gear · brake below 7 m/s · land in the zone.";
+  if (mission.stage === "landing") return mission.trial?.id === "touchdown"
+    ? "Deploy gear · slow to 4.5 m/s · land within 6 m."
+    : "Deploy landing gear · brake below 7 m/s · land in the zone.";
   if (mission.stage === "eva") return mission.samples === SAMPLE_POINTS[mission.destination].length ? "Return to the spacecraft and deliver the samples." : "Walk toward the blue sample and collect it.";
   return mission.message;
 }
@@ -108,6 +113,9 @@ export default function GigaOrbitGame() {
   const [savedMission, setSavedMission] = useState<Mission | null>(null);
   const [paused, setPaused] = useState(false);
   const [ready, setReady] = useState(false);
+  const [showIntro, setShowIntro] = useState(true);
+  const [boardDay, setBoardDay] = useState(0);
+  const [trialCoins, setTrialCoins] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [selectedDestination, setSelectedDestination] = useState<Destination>("moon");
   const [mute, setMute] = useState(false);
@@ -148,7 +156,28 @@ export default function GigaOrbitGame() {
     try { window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(next)); }
     catch { /* Local storage is optional */ }
   }, []);
+  const clearCheckpoint = useCallback(() => {
+    setSavedMission(null);
+    try { window.localStorage.removeItem(MISSION_KEY); } catch { /* Storage may be restricted */ }
+  }, []);
+  const finishFlight = useCallback((next: Mission) => {
+    clearCheckpoint();
+    const current = progressRef.current;
+    if (next.trial) {
+      const result = recordTrial(current, next);
+      setTrialCoins(result.coins);
+      syncProgress(result.progress);
+      return;
+    }
+    next.awarded = !current.completed.includes(next.destination);
+    syncProgress(recordSuccess(award(current, next), next));
+  }, [clearCheckpoint, syncProgress]);
   const syncPaused = useCallback((next: boolean) => { pausedRef.current = next; setPaused(next); }, []);
+
+  useEffect(() => {
+    const intro = window.setTimeout(() => setShowIntro(false), 1750);
+    return () => window.clearTimeout(intro);
+  }, []);
 
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
@@ -209,14 +238,14 @@ export default function GigaOrbitGame() {
             syncProgress(claimAward(progressRef.current, next.destination === "moon" ? "moon_landed" : "mars_landed"));
           }
           if (next.stage === "failed") {
-            const damagedHull = recordCrash(progressRef.current);
-            next.hull = damagedHull.hull;
-            syncProgress(damagedHull);
+            clearCheckpoint();
+            if (!next.trial) {
+              const damagedHull = recordCrash(progressRef.current);
+              next.hull = damagedHull.hull;
+              syncProgress(damagedHull);
+            }
           }
-          if (next.stage === "complete") {
-            next.awarded = !progressRef.current.completed.includes(next.destination);
-            syncProgress(recordSuccess(award(progressRef.current, next), next));
-          }
+          if (next.stage === "complete") finishFlight(next);
           setMessage(next.message);
         }
         missionRef.current = next;
@@ -228,7 +257,7 @@ export default function GigaOrbitGame() {
     };
     raf = window.requestAnimationFrame(tick);
     return () => { window.cancelAnimationFrame(raf); lastFrame.current = 0; };
-  }, [ready, syncProgress]);
+  }, [ready, syncProgress, clearCheckpoint, finishFlight]);
 
   useEffect(() => {
     if (view !== "game" || paused || portrait) return;
@@ -263,10 +292,11 @@ export default function GigaOrbitGame() {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, paused, portrait]);
 
-  const start = (destination: Destination) => {
+  const start = (destination: Destination, trial?: Trial) => {
     if (!canChoose(destination, progressRef.current)) { setMessage("Finish your Moon mission first to unlock Mars."); return; }
     setSelectedDestination(destination);
-    syncMission(preparedMission(destination, progressRef.current));
+    syncMission(trial ? prepareTrial(trial, progressRef.current) : preparedMission(destination, progressRef.current));
+    setTrialCoins(0);
     setSavedMission(null);
     syncPaused(false); syncView("game"); setMessage(null); playCue(440);
   };
@@ -292,10 +322,7 @@ export default function GigaOrbitGame() {
     const m = missionRef.current;
     if (!m) return;
     const next = interact(m);
-    if (next.stage === "complete" && m.stage !== "complete") {
-      next.awarded = !progressRef.current.completed.includes(next.destination);
-      syncProgress(recordSuccess(award(progressRef.current, next), next));
-    }
+    if (next.stage === "complete" && m.stage !== "complete") finishFlight(next);
     syncMission(next); setMessage(next.message);
     if (next.samples > m.samples || next.stage === "complete") playCue(740);
   };
@@ -306,8 +333,9 @@ export default function GigaOrbitGame() {
   };
   const resetForNewMission = () => {
     const m = missionRef.current;
-    start(m?.destination ?? selectedDestination);
+    start(m?.destination ?? selectedDestination, m?.trial);
   };
+  const openTrials = () => { setBoardDay(missionDay()); setMessage(null); syncView("trials"); };
   const purchase = (item: ShopItem) => {
     const result = buyItem(progressRef.current, item);
     if (result.ok) { syncProgress(result.progress); playCue(610); }
@@ -342,41 +370,42 @@ export default function GigaOrbitGame() {
   const atmosphere = isLaunch ? Math.max(0, 1 - mission.altitudeKm / 55) : 0;
 
   return (
-    <main className="relative h-[100dvh] w-full overflow-hidden bg-[#020715] text-white" style={{ touchAction: "pan-y" }}>
+    <main data-orbit-release={ORBIT_RELEASE} className="relative h-[100dvh] w-full overflow-hidden bg-[#020715] text-white" style={{ touchAction: "pan-y" }}>
       {view !== "game" && <>
-        <div className="pointer-events-none absolute inset-0 bg-[url('/gigaorbit/launch-cockpit.webp')] bg-cover bg-center opacity-30" />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#020617]/85 via-[#030717]/50 to-[#040719]/70" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-[url('/gigaorbit/earth-orbit.webp')] bg-cover bg-[center_65%] opacity-45" />
+        <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#020617] via-[#030717]/55 to-[#040719]/70" />
       </>}
 
       {view !== "game" && (
-        <div className="relative z-10 flex h-full flex-col">
+        <div inert={showIntro} className="relative z-10 flex h-full flex-col">
           <header className="flex items-center justify-between gap-3 border-b border-white/10 bg-[#030a20]/65 px-3 py-2.5 backdrop-blur-md sm:px-7" style={{ paddingTop: "max(.6rem, env(safe-area-inset-top))" }}>
             <div className="flex items-center gap-2.5">
-              <Image src="/gigaorbit/gigaorbit-icon.webp" alt="GigaOrbit logo" width={48} height={48} className="size-10 rounded-xl border border-cyan-300/40 object-cover sm:size-12" priority />
+              <Image unoptimized src="/gigaorbit/mission-control-icon-192.png" alt="GigaOrbit logo" width={48} height={48} className="size-10 rounded-xl border border-cyan-300/40 object-cover sm:size-12" priority />
               <div><p className="text-base font-black leading-none tracking-tight sm:text-xl">GigaOrbit</p><p className="mt-1 text-[9px] font-bold uppercase tracking-[.24em] text-cyan-300">Beyond Earth · Giga3 AI</p></div>
             </div>
-            <Link href="/" className="rounded-lg border border-white/25 bg-[#07132b]/60 px-3 py-2 text-xs font-bold hover:bg-white/10">Exit to SmartMap</Link>
+            <a href="/map" className="rounded-lg border border-white/25 bg-[#07132b]/60 px-3 py-2 text-xs font-bold hover:bg-white/10">Smart Map ↗</a>
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-7 pt-6 sm:px-9">
             <div className="mx-auto max-w-6xl">
               {view === "menu" && (
                 <div className="grid gap-6 lg:grid-cols-[1fr_340px] lg:items-center">
                   <section className="space-y-4 pt-2 sm:space-y-6 sm:pt-10">
-                    <span className="inline-flex rounded-full border border-cyan-300/45 bg-cyan-300/10 px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-cyan-200">Play now · 3D missions + coin workshop</span>
+                    <OfflineStatus />
                     <h1 className="max-w-3xl text-5xl font-black tracking-[-.045em] text-white drop-shadow-xl sm:text-7xl">Giga<span className="bg-gradient-to-r from-cyan-300 to-violet-400 bg-clip-text text-transparent">Orbit</span><span className="block text-[.50em] font-bold tracking-normal">Beyond Earth</span></h1>
-                    <p className="text-lg font-extrabold text-cyan-200">Launch. Explore. Discover.</p>
-                    <p className="max-w-lg text-sm leading-7 text-slate-200 sm:text-base">Pilot a real-time 3D rocket from Earth, navigate space, land safely, walk on the Moon and collect research samples. Earn credits and unlock Mars.</p>
+                    <p className="text-lg font-extrabold text-cyan-200">Mission Control</p>
+                    <p className="max-w-lg text-sm leading-7 text-slate-200 sm:text-base">Launch from Earth, fly to the Moon and Mars, and head out on foot to collect samples. Take on shorter flight trials to hone your skills and beat your records.</p>
                     <div className="flex flex-wrap gap-3">
                       <PrimaryButton onClick={() => start("moon")}>🚀 START EARTH → MOON</PrimaryButton>
                       {savedMission && <PrimaryButton outline onClick={continueSaved}>▶ CONTINUE SAVED FLIGHT</PrimaryButton>}
+                      <PrimaryButton outline onClick={openTrials}>DAILY FLIGHT TRIALS</PrimaryButton>
                     </div>
                     <p className="text-sm font-semibold text-cyan-100">Equipped: {rocketFor(progress.equippedRocket).name}</p>
                     <p className="text-xs text-slate-300">No login or real-money payment. Earn virtual coins, collect awards, buy fuel and repair equipment. Saves stay on this device.</p>
                   </section>
                   <section className="rounded-2xl border border-cyan-300/35 bg-[#060e28]/85 p-4 shadow-[0_8px_42px_rgba(0,0,0,.4)] backdrop-blur-xl sm:p-6">
                     <p className="text-xs font-extrabold uppercase tracking-[.2em] text-cyan-300">Mission dashboard</p>
-                    <div className="relative my-4 aspect-[16/9] overflow-hidden rounded-xl border border-white/15">
-                      <Image src="/gigaorbit/mission-flow.webp" alt="Earth-to-Moon mission concept" fill sizes="340px" className="object-cover" />
+                    <div className="relative my-4 aspect-[2/1] overflow-hidden rounded-xl border border-white/15">
+                      <Image unoptimized src="/gigaorbit/launch-rocket.webp" alt="A rocket lifting off from Earth" fill className="object-cover object-[center_46%]" />
                     </div>
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div className="rounded-lg bg-white/10 p-2"><p className="text-xl font-black text-cyan-200">{progress.credits}</p><p className="text-[10px]">🪙 Coins</p></div>
@@ -394,6 +423,34 @@ export default function GigaOrbitGame() {
                     {!canChoose("mars", progress) && <p className="mt-3 text-xs text-amber-200">🔒 Complete the Moon mission to unlock Mars.</p>}
                   </section>
                 </div>
+              )}
+              {view === "trials" && (
+                <section aria-label="Daily flight trials" className="mx-auto max-w-5xl rounded-2xl border border-cyan-300/35 bg-[#07142e]/95 p-4 sm:p-8">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <h1 className="text-3xl font-black">Daily flight trials</h1>
+                    <PrimaryButton outline onClick={backToMenu}>← BACK</PrimaryButton>
+                  </div>
+                  <p className="mt-2 text-sm text-slate-200">Fly three short missions. A successful run earns coins once per trial each UTC day. Replay anytime to improve your best time.</p>
+                  {savedMission && <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <p className="text-sm text-cyan-100">Resume your saved flight before starting another.</p>
+                    <PrimaryButton outline onClick={continueSaved}>CONTINUE SAVED FLIGHT</PrimaryButton>
+                  </div>}
+                  <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                    {FLIGHT_TRIALS.map((trial) => {
+                      const record = progress.trialRecords[trial.id];
+                      const claimed = record && record.day >= boardDay;
+                      return (
+                        <article key={trial.id} className="flex flex-col rounded-xl border border-white/15 bg-[#0b1d37] p-4">
+                          <h2 className="text-lg font-black">{trial.title}</h2>
+                          <p className="mt-2 flex-1 text-sm text-slate-200">{trial.objective}</p>
+                          <p className="mt-4 text-sm font-bold text-amber-300">{claimed ? "Today’s coins earned" : `+${trial.coins} coins`}</p>
+                          <p className="mt-1 text-xs text-slate-200">{record ? `Best time: ${record.seconds.toFixed(1)} s` : "No recorded time"}</p>
+                          <div className="mt-3"><PrimaryButton disabled={!!savedMission} onClick={() => start("moon", { id: trial.id, day: missionDay() })}>{claimed ? "FLY AGAIN" : "FLY TRIAL"}</PrimaryButton></div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
               )}
               {view === "map" && (
                 <section>
@@ -416,7 +473,7 @@ export default function GigaOrbitGame() {
                 <section className="mx-auto max-w-3xl rounded-2xl border border-cyan-300/30 bg-slate-950/85 p-5 sm:p-9">
                   <h1 className="text-3xl font-black">Pilot training academy</h1>
                   <div className="relative mt-4 h-36 overflow-hidden rounded-xl border border-white/20 sm:h-52">
-                    <Image src="/gigaorbit/astronaut-eva.webp" alt="Astronaut space expedition concept used as flight training artwork" fill sizes="(max-width: 640px) 100vw, 760px" className="object-cover object-center" />
+                    <Image unoptimized src="/gigaorbit/astronaut-eva.webp" alt="Astronaut space expedition concept used as flight training artwork" fill sizes="(max-width: 640px) 100vw, 760px" className="object-cover object-center" />
                   </div>
                   <p className="mt-3 leading-7 text-slate-200">1. Tap START and steer with the left joystick. Hold THRUST + or THRUST − to change engine power. BOOST gives an extra push but uses fuel.</p>
                   <p className="mt-3 leading-7 text-slate-200">2. At 25 km, tap STAGE to separate the booster. Reach orbit and tap BEGIN TRANSFER.</p>
@@ -589,6 +646,14 @@ export default function GigaOrbitGame() {
           {mission.stage === "complete" && <div className="absolute inset-0 z-[9] grid place-items-center overflow-auto bg-[#03091d]/88 p-4 backdrop-blur-md">
             <div className="w-full max-w-lg rounded-3xl border border-cyan-200/40 bg-gradient-to-br from-[#0b2746] to-[#1b1240] p-6 text-center shadow-2xl">
               <p className="text-5xl">🏆</p><h2 className="mt-3 text-3xl font-black">MISSION COMPLETED!</h2>
+              {mission.trial ? <>
+                <p className="mt-3 text-cyan-100">{mission.message} Time: {mission.seconds.toFixed(1)} s.</p>
+                <p className="mt-3 text-lg font-black text-amber-300">{trialCoins ? `+${trialCoins} coins · +20 XP` : "Today’s coin reward already earned."}</p>
+                <div className="mt-5 flex flex-wrap justify-center gap-3">
+                  <PrimaryButton onClick={openTrials}>FLIGHT TRIALS</PrimaryButton>
+                  <PrimaryButton outline onClick={resetForNewMission}>FLY AGAIN</PrimaryButton>
+                </div>
+              </> : <>
               <p className="mt-3 text-cyan-100">Samples returned safely from the {mission.destination === "moon" ? "Moon" : "Martian surface"}.</p>
               <p className="mt-3 text-lg font-black text-amber-300">{mission.awarded ? `+${mission.destination === "moon" ? 500 : 800} credits · +${mission.destination === "moon" ? 200 : 350} XP` : "Replay complete · First-clear rewards already secured"}</p>
               <p className="mt-2 text-xs text-slate-300">First-completion rewards are awarded once. Mars unlocks after the Moon.</p>
@@ -597,13 +662,14 @@ export default function GigaOrbitGame() {
                 <PrimaryButton outline onClick={() => { setSavedMission(null); syncView("awards"); }}>🏆 VIEW AWARDS</PrimaryButton>
                 <PrimaryButton outline onClick={() => start(mission.destination === "moon" ? "mars" : "moon")} disabled={mission.destination === "moon" && !canChoose("mars", progress)}>NEXT MISSION</PrimaryButton>
               </div>
+              </>}
             </div>
           </div>}
           {mission.stage === "failed" && <div className="absolute inset-0 z-[9] grid place-items-center overflow-auto bg-[#03091d]/85 p-4">
             <div className="w-full max-w-md rounded-3xl border border-orange-400/50 bg-[#101932] p-6 text-center">
               <p className="text-4xl">⚠️</p><h2 className="mt-3 text-2xl font-black">MISSION INTERRUPTED</h2>
               <p className="mt-3 text-sm text-orange-100">{mission.message}</p>
-              <p className="mt-3 text-xs text-amber-100">Hard landings reduce hull integrity. Repair it in the workshop; retrying missions is free.</p>
+              <p className="mt-3 text-xs text-amber-100">{mission.trial ? "Flight trials are free to retry." : "Hard landings reduce hull integrity. Repair it in the workshop; retrying missions is free."}</p>
               <div className="mt-6 flex flex-wrap justify-center gap-3"><PrimaryButton onClick={resetForNewMission}>RETRY FOR FREE</PrimaryButton><PrimaryButton outline onClick={backToMenu}>MAIN MENU</PrimaryButton></div>
             </div>
           </div>}
@@ -669,6 +735,7 @@ export default function GigaOrbitGame() {
           <p className="pointer-events-none absolute bottom-1.5 left-1/2 z-[4] w-max -translate-x-1/2 text-[9px] tracking-wide text-slate-300">GIGAORBIT WEB · 3D ARCADE PROTOTYPE</p>
         </div>
       )}
+      {showIntro && <LaunchSplash onSkip={() => setShowIntro(false)} />}
     </main>
   );
 }

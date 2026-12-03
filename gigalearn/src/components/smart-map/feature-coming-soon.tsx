@@ -30,7 +30,7 @@ export function FeatureComingSoon({
         This feature is implemented but disabled by feature flag until release approval.
       </p>
       <Link
-        href="/"
+        href="/map"
         onClick={() => hapticTap()}
         className="mt-8 inline-flex h-12 items-center justify-center rounded-2xl bg-gradient-to-r from-[#3B82F6] to-[#1E5EB8] px-6 text-sm font-bold text-white transition-opacity hover:opacity-90"
       >
