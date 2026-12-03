@@ -156,7 +156,12 @@ export default function GigaOrbitGame() {
     try { window.localStorage.setItem(PROGRESS_KEY, JSON.stringify(next)); }
     catch { /* Local storage is optional */ }
   }, []);
+  const clearCheckpoint = useCallback(() => {
+    setSavedMission(null);
+    try { window.localStorage.removeItem(MISSION_KEY); } catch { /* Storage may be restricted */ }
+  }, []);
   const finishFlight = useCallback((next: Mission) => {
+    clearCheckpoint();
     const current = progressRef.current;
     if (next.trial) {
       const result = recordTrial(current, next);
@@ -166,7 +171,7 @@ export default function GigaOrbitGame() {
     }
     next.awarded = !current.completed.includes(next.destination);
     syncProgress(recordSuccess(award(current, next), next));
-  }, [syncProgress]);
+  }, [clearCheckpoint, syncProgress]);
   const syncPaused = useCallback((next: boolean) => { pausedRef.current = next; setPaused(next); }, []);
 
   useEffect(() => {
@@ -233,6 +238,7 @@ export default function GigaOrbitGame() {
             syncProgress(claimAward(progressRef.current, next.destination === "moon" ? "moon_landed" : "mars_landed"));
           }
           if (next.stage === "failed") {
+            clearCheckpoint();
             if (!next.trial) {
               const damagedHull = recordCrash(progressRef.current);
               next.hull = damagedHull.hull;
@@ -251,7 +257,7 @@ export default function GigaOrbitGame() {
     };
     raf = window.requestAnimationFrame(tick);
     return () => { window.cancelAnimationFrame(raf); lastFrame.current = 0; };
-  }, [ready, syncProgress, finishFlight]);
+  }, [ready, syncProgress, clearCheckpoint, finishFlight]);
 
   useEffect(() => {
     if (view !== "game" || paused || portrait) return;

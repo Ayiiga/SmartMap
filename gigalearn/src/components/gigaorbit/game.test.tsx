@@ -2,6 +2,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import GigaOrbitGame from "./game";
+import { newProgress } from "@/lib/gigaorbit/engine";
+import { prepareTrial } from "@/lib/gigaorbit/economy";
+import { missionDay } from "@/lib/gigaorbit/trials";
 
 vi.mock("./launch-splash", () => ({ LaunchSplash: () => null }));
 
@@ -76,6 +79,17 @@ describe("GigaOrbit real browser UI controls", () => {
     });
     expect(container.textContent).toContain("Atlas · ROCKET LAUNCH");
     expect(container.querySelector('[data-testid="mission-3d-scene"]')).not.toBeNull();
+  });
+  it("clears a completed checkpoint so a resumed trial can be replayed", () => {
+    const mission = prepareTrial({ id: "survey", day: missionDay() }, newProgress());
+    window.localStorage.setItem("gigaorbit_web_mission_v1", JSON.stringify({ ...mission, samples: 2 }));
+    mount();
+    clickButton("CONTINUE SAVED FLIGHT");
+    clickButton("RETURN SAMPLE");
+    expect(window.localStorage.getItem("gigaorbit_web_mission_v1")).toBeNull();
+    clickButton("FLIGHT TRIALS");
+    expect(container.textContent).not.toContain("Resume your saved flight");
+    expect(clickButton("FLY AGAIN").disabled).toBe(false);
   });
   it("shows unlocked and future destinations without fake Play buttons", () => {
     mount();
