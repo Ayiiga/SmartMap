@@ -245,7 +245,7 @@ function PreviewRocket({ id }: { id: RocketId }) {
 export function FleetPreview({ rocketId }: { rocketId: RocketId }) {
   return (
     <Canvas aria-hidden gl={{ alpha: true, antialias: false, powerPreference: "low-power" }} dpr={1}
-      camera={{ position: [2.6, 1.8, 11], fov: 31 }}
+      camera={{ position: [2.6, 1.25, 10], fov: 37 }}
       fallback={<div className="grid h-full place-items-center text-sm text-slate-300">3D preview requires WebGL.</div>}>
       <FlightLighting />
       <PreviewRocket id={rocketId} />
@@ -321,6 +321,7 @@ export function GigaOrbitScene({ mission }: { mission: Mission }) {
   return (
     <Canvas
       aria-label="Interactive three-dimensional rocket and astronaut view"
+      resize={{ offsetSize: true }}
       fallback={<div className="grid h-full place-items-center pb-16 text-sm text-slate-300">3D view requires WebGL. Flight controls are still available.</div>}
       gl={{ alpha: true, antialias: false, powerPreference: "low-power" }}
       dpr={[1, 1.5]}

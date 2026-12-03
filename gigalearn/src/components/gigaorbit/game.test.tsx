@@ -6,6 +6,7 @@ import { newProgress } from "@/lib/gigaorbit/engine";
 import { prepareTrial } from "@/lib/gigaorbit/economy";
 import { missionDay } from "@/lib/gigaorbit/trials";
 
+vi.mock("./flight-layout.module.css", () => ({ default: {} }));
 vi.mock("./launch-splash", () => ({ LaunchSplash: () => null }));
 
 // Test real DOM interaction without installing new test dependencies or WebGL.
@@ -59,7 +60,7 @@ describe("GigaOrbit real browser UI controls", () => {
     clickButton("RESUME MISSION");
     expect(container.textContent).toContain("ROCKET LAUNCH");
   });
-  it("equips a purchased launcher and flies it after a portrait-to-landscape change", () => {
+  it("starts the equipped launcher immediately in portrait and survives rotation", () => {
     let portrait = true;
     const orientation = new EventTarget();
     Object.defineProperty(orientation, "matches", { get: () => portrait });
@@ -71,14 +72,27 @@ describe("GigaOrbit real browser UI controls", () => {
     expect(container.textContent).toContain("70 coins");
     expect(window.localStorage.getItem("gigaorbit_web_pilot_v1")).toContain('"equippedRocket":"atlas"');
     clickButton("START MOON MISSION");
-    expect(container.textContent).toContain("Turn your phone sideways");
-    expect(container.querySelector('[data-testid="mission-3d-scene"]')).toBeNull();
+    expect(container.textContent).toContain("Atlas · ROCKET LAUNCH");
+    expect(container.querySelector("[data-flight-cockpit]")).not.toBeNull();
+    expect(container.querySelector('[data-testid="mission-3d-scene"]')).not.toBeNull();
     act(() => {
       portrait = false;
       orientation.dispatchEvent(new Event("change"));
     });
     expect(container.textContent).toContain("Atlas · ROCKET LAUNCH");
     expect(container.querySelector('[data-testid="mission-3d-scene"]')).not.toBeNull();
+  });
+  it("shows coin prices for the advanced fleet and prevents spending beyond the balance", () => {
+    mount();
+    clickButton("ROCKET WORKSHOP");
+    clickButton("Advanced fleet");
+    expect(container.textContent).toContain("Vela X");
+    expect(container.textContent).toContain("Equinox");
+    expect(container.textContent).toContain("Astra Nova");
+    expect(container.textContent).toContain("Zenith Prime");
+    clickButton("Zenith Prime");
+    expect(clickButton("UNLOCK & EQUIP · 1800 COINS").disabled).toBe(true);
+    expect(container.textContent).toContain("1,550 more coins");
   });
   it("clears a completed checkpoint so a resumed trial can be replayed", () => {
     const mission = prepareTrial({ id: "survey", day: missionDay() }, newProgress());

@@ -16,6 +16,7 @@ export type RocketDesign = {
   engines: number;
   boosters: 0 | 2 | 4;
   reusable?: boolean;
+  airframe?: "delta" | "truss" | "tri-core" | "ring";
 };
 
 export const FLEET = [
@@ -25,6 +26,10 @@ export const FLEET = [
   { id: "atlas", name: "Atlas", type: "Twin-booster launcher", description: "Strap-on boosters give it a fast climb, at the cost of a higher fuel burn.", price: 180, fuel: 110, thrust: 1.29, burn: 1.25, agility: 0.84, color: "#d0a078", accent: "#555c67", width: 0.49, height: 3.7, nose: "capsule", engines: 3, boosters: 2 },
   { id: "horizon", name: "Horizon", type: "Deep-space launcher", description: "A long-range configuration with good fuel economy during transfer.", price: 220, fuel: 125, thrust: 1.04, burn: 0.76, agility: 0.93, color: "#e1eadc", accent: "#356352", width: 0.43, height: 4.2, nose: "ogive", engines: 3, boosters: 0 },
   { id: "titan", name: "Titan", type: "Heavy cargo launcher", description: "A broad cargo fairing, a five-engine core and four strap-on boosters.", price: 300, fuel: 130, thrust: 1.37, burn: 1.38, agility: 0.72, color: "#deded4", accent: "#803d24", width: 0.59, height: 4, nose: "cargo", engines: 5, boosters: 4 },
+  { id: "vela-x", name: "Vela X", type: "Delta-wing spaceplane", description: "A swept-wing orbiter with ceramic heat tiles and the fastest steering in the fleet.", price: 650, fuel: 120, thrust: 1.19, burn: 0.85, agility: 1.46, color: "#e2e9f4", accent: "#3193b6", width: 0.49, height: 3.95, nose: "ogive", engines: 3, boosters: 0, airframe: "delta" },
+  { id: "equinox", name: "Equinox", type: "Deep-space research vehicle", description: "An exposed titanium truss and twin tank pods carry the fleet’s most fuel-efficient transfer stage.", price: 950, fuel: 156, thrust: 1.11, burn: 0.62, agility: 1.05, color: "#b4c6d9", accent: "#c9934f", width: 0.46, height: 4.30, nose: "capsule", engines: 3, boosters: 0, airframe: "truss" },
+  { id: "astra-nova", name: "Astra Nova", type: "Tri-core super-heavy rocket", description: "Three tall cores and a seven-engine cluster deliver maximum launch thrust, with a higher fuel burn.", price: 1350, fuel: 160, thrust: 1.63, burn: 1.29, agility: 0.81, color: "#e1ded7", accent: "#be7b35", width: 0.61, height: 4.24, nose: "cargo", engines: 7, boosters: 2, airframe: "tri-core" },
+  { id: "zenith-prime", name: "Zenith Prime", type: "Ring-drive expedition flagship", description: "A canted propulsion ring, four nacelles and the fleet’s largest fuel reserve support extended expeditions.", price: 1800, fuel: 180, thrust: 1.44, burn: 0.78, agility: 1.19, color: "#776eaa", accent: "#9de4f7", width: 0.54, height: 4.31, nose: "ogive", engines: 5, boosters: 0, airframe: "ring" },
 ] as const satisfies readonly RocketDesign[];
 
 export type RocketId = (typeof FLEET)[number]["id"];
