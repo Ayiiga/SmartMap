@@ -6,17 +6,22 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   advance, action, award, canChoose, canInteract, destinations, interact,
-  newProgress, restoreMission, restoreProgress, SAMPLE_POINTS, sampleDistance,
+  newProgress, restoreMission, restoreProgress, SAMPLE_POINTS, sampleDistance, STAGE_ALTITUDE_KM, ORBIT_ALTITUDE_KM,
   type ControlInput, type Destination, type HandlingMode, type Mission, type PilotProgress,
 } from "@/lib/gigaorbit/engine";
 import {
   AWARDS, STORE, buyItem, claimAward, itemPrice, preparedMission,
-  recordCrash, recordSuccess, applyConsumable, type ShopItem,
+  recordCrash, recordSuccess, applyConsumable, equipRocket, type ShopItem,
 } from "@/lib/gigaorbit/economy";
+import { FLEET, rocketFor, type RocketId } from "@/lib/gigaorbit/fleet";
 
 const Scene = dynamic(() => import("./scene").then((mod) => mod.GigaOrbitScene), {
   ssr: false,
   loading: () => <div className="grid h-full place-items-center text-sm font-semibold text-cyan-200">Preparing 3D spacecraft…</div>,
+});
+const FleetPreview = dynamic(() => import("./scene").then((mod) => mod.FleetPreview), {
+  ssr: false,
+  loading: () => <div className="grid h-full place-items-center text-sm text-slate-300">Loading spacecraft preview…</div>,
 });
 type View = "menu" | "game" | "map" | "help" | "settings" | "workshop" | "awards";
 type MoveAxis = { x: number; y: number };
@@ -47,13 +52,13 @@ function Joystick({ onChange }: { onChange: (value: MoveAxis) => void }) {
     <div
       role="group"
       aria-label="Flight and astronaut joystick. Drag to move; keyboard arrow keys also work."
-      className="relative size-[112px] select-none rounded-full border-[3px] border-cyan-200/65 bg-slate-950/70 shadow-[0_0_26px_rgba(67,218,252,.24)] sm:size-[142px]"
+      className="relative size-[112px] select-none rounded-full border-[3px] border-cyan-200/65 bg-slate-950/70 shadow-[0_0_26px_rgba(67,218,252,.24)] sm:size-[142px] [@media(max-height:460px)]:size-[78px]"
       style={{ touchAction: "none" }}
       onPointerDown={(event) => { event.preventDefault(); pointerId.current = event.pointerId; event.currentTarget.setPointerCapture(event.pointerId); move(event); }}
       onPointerMove={move} onPointerUp={release} onPointerCancel={release}
     >
       <div className="absolute inset-[16%] rounded-full border border-cyan-300/25" />
-      <div className="absolute left-1/2 top-1/2 size-[46px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/70 bg-gradient-to-br from-slate-200 to-cyan-500 shadow-xl sm:size-[60px]" style={{ transform: `translate(calc(-50% + ${stick.x * 32}px), calc(-50% + ${stick.y * 32}px))` }} />
+      <div className="absolute left-1/2 top-1/2 size-[46px] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/70 bg-gradient-to-br from-slate-200 to-cyan-500 shadow-xl sm:size-[60px] [@media(max-height:460px)]:size-8" style={{ transform: `translate(calc(-50% + ${stick.x * 32}px), calc(-50% + ${stick.y * 32}px))` }} />
       <span className="pointer-events-none absolute -bottom-6 inset-x-0 text-center text-[10px] font-semibold uppercase tracking-widest text-cyan-100">Move / steer</span>
     </div>
   );
@@ -81,18 +86,14 @@ function PrimaryButton({ children, onClick, disabled = false, outline = false }:
   return <button type="button" disabled={disabled} onClick={onClick} className={`min-h-[48px] rounded-xl px-5 py-3 text-sm font-extrabold transition active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-45 ${outline ? "border border-white/30 bg-slate-950/70 text-white hover:bg-white/10" : "bg-gradient-to-r from-cyan-300 to-blue-500 text-[#06162c] shadow-[0_10px_38px_rgba(45,212,255,.22)] hover:brightness-110"}`}>{children}</button>;
 }
 
-function backgroundFor(mission: Mission | null): string {
-  if (!mission) return "/gigaorbit/launch-cockpit.webp";
-  if (mission.destination === "mars" && ["landing", "eva"].includes(mission.stage)) return "/gigaorbit/mission-overview.webp";
-  if (mission.stage === "launch") return "/gigaorbit/launch-rocket.webp";
-  if (mission.stage === "orbit" || mission.stage === "transfer") return "/gigaorbit/earth-orbit.webp";
-  return "/gigaorbit/lunar-rover.webp";
-}
 function stageName(stage: Mission["stage"]): string {
   return ({ launch: "ROCKET LAUNCH", orbit: "EARTH ORBIT", transfer: "INTERPLANETARY TRANSFER", landing: "PLANETARY LANDING", eva: "SURFACE EXPEDITION", complete: "MISSION COMPLETED", failed: "MISSION RECOVERY" })[stage];
 }
 function objective(mission: Mission): string {
-  if (mission.stage === "launch") return !mission.staged ? "Reach 25 km and separate the booster." : "Reach 120 km and establish orbit.";
+  if (mission.stage === "launch") {
+    if (mission.staged) return `Reach ${ORBIT_ALTITUDE_KM} km and establish orbit.`;
+    return mission.altitudeKm >= STAGE_ALTITUDE_KM ? "Separate the first stage now." : `Reach ${STAGE_ALTITUDE_KM} km to separate the first stage.`;
+  }
   if (mission.stage === "orbit") return "Orbit achieved! Begin the next transfer.";
   if (mission.stage === "transfer") return `Pilot toward ${mission.destination === "moon" ? "the Moon" : "Mars"} and complete the transfer burn.`;
   if (mission.stage === "landing") return "Deploy landing gear · brake below 7 m/s · land in the zone.";
@@ -127,6 +128,9 @@ export default function GigaOrbitGame() {
       oscillator.onended = () => { void ctx.close(); };
     } catch { /* Browser without Web Audio continues silently */ }
   }, [mute]);
+  const [inspectedRocket, setInspectedRocket] = useState<RocketId | null>(null);
+  const [portrait, setPortrait] = useState(false);
+  const portraitRef = useRef(false);
   const motionRef = useRef<ControlInput>({ ...NO_INPUT });
   const missionRef = useRef<Mission | null>(null);
   const progressRef = useRef<PilotProgress>(newProgress());
@@ -147,15 +151,29 @@ export default function GigaOrbitGame() {
   const syncPaused = useCallback((next: boolean) => { pausedRef.current = next; setPaused(next); }, []);
 
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const orientation = window.matchMedia("(orientation: portrait)");
+    const update = () => {
+      portraitRef.current = orientation.matches;
+      motionRef.current = { ...NO_INPUT };
+      setPortrait(orientation.matches);
+    };
+    update();
+    orientation.addEventListener("change", update);
+    return () => orientation.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
     try {
       const p = restoreProgress(window.localStorage.getItem(PROGRESS_KEY));
       const m = restoreMission(window.localStorage.getItem(MISSION_KEY));
       syncProgress(p);
       setSelectedDestination(m?.destination ?? "moon");
       setSavedMission(m);
+      syncMission(m);
     } catch { /* Restricted storage still permits guest play */ }
     setReady(true);
-  }, [syncProgress]);
+  }, [syncProgress, syncMission]);
 
   useEffect(() => {
     if (!ready) return;
@@ -182,7 +200,7 @@ export default function GigaOrbitGame() {
       const dt = lastFrame.current ? Math.min(0.065, (now - lastFrame.current) / 1000) : 0;
       lastFrame.current = now;
       const old = missionRef.current;
-      if (dt > 0 && viewRef.current === "game" && !pausedRef.current && old && !["complete", "failed"].includes(old.stage)) {
+      if (dt > 0 && viewRef.current === "game" && !pausedRef.current && !portraitRef.current && old && !["complete", "failed"].includes(old.stage)) {
         const next = advance(old, motionRef.current, dt);
         if (old.stage !== next.stage) {
           motionRef.current = { ...NO_INPUT };
@@ -213,7 +231,7 @@ export default function GigaOrbitGame() {
   }, [ready, syncProgress]);
 
   useEffect(() => {
-    if (view !== "game" || paused) return;
+    if (view !== "game" || paused || portrait) return;
     const down = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
       if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(key)) e.preventDefault();
@@ -243,7 +261,7 @@ export default function GigaOrbitGame() {
     window.addEventListener("keydown", down); window.addEventListener("keyup", up);
     return () => { window.removeEventListener("keydown", down); window.removeEventListener("keyup", up); motionRef.current = { ...NO_INPUT }; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view, paused]);
+  }, [view, paused, portrait]);
 
   const start = (destination: Destination) => {
     if (!canChoose(destination, progressRef.current)) { setMessage("Finish your Moon mission first to unlock Mars."); return; }
@@ -319,12 +337,16 @@ export default function GigaOrbitGame() {
     }
     syncPaused(false); syncView("workshop");
   };
-  const gameBackground = backgroundFor(mission);
+  const craftInWorkshop = rocketFor(inspectedRocket ?? progress.equippedRocket);
+  const isLaunch = mission?.stage === "launch";
+  const atmosphere = isLaunch ? Math.max(0, 1 - mission.altitudeKm / 55) : 0;
 
   return (
-    <main className="relative h-[100dvh] min-h-[410px] w-full overflow-hidden bg-[#020715] text-white" style={{ touchAction: "pan-y" }}>
-      <div className="pointer-events-none absolute inset-0 bg-cover bg-center transition-all duration-700" style={{ backgroundImage: `url("${view === "game" ? gameBackground : "/gigaorbit/launch-cockpit.webp"}")`, filter: view === "game" ? "brightness(.46) saturate(1.17)" : "brightness(.37) saturate(1.2)" }} />
-      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#020617]/90 via-[#030717]/40 to-[#040719]/70" />
+    <main className="relative h-[100dvh] w-full overflow-hidden bg-[#020715] text-white" style={{ touchAction: "pan-y" }}>
+      {view !== "game" && <>
+        <div className="pointer-events-none absolute inset-0 bg-[url('/gigaorbit/launch-cockpit.webp')] bg-cover bg-center opacity-30" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#020617]/85 via-[#030717]/50 to-[#040719]/70" />
+      </>}
 
       {view !== "game" && (
         <div className="relative z-10 flex h-full flex-col">
@@ -348,6 +370,7 @@ export default function GigaOrbitGame() {
                       <PrimaryButton onClick={() => start("moon")}>🚀 START EARTH → MOON</PrimaryButton>
                       {savedMission && <PrimaryButton outline onClick={continueSaved}>▶ CONTINUE SAVED FLIGHT</PrimaryButton>}
                     </div>
+                    <p className="text-sm font-semibold text-cyan-100">Equipped: {rocketFor(progress.equippedRocket).name}</p>
                     <p className="text-xs text-slate-300">No login or real-money payment. Earn virtual coins, collect awards, buy fuel and repair equipment. Saves stay on this device.</p>
                   </section>
                   <section className="rounded-2xl border border-cyan-300/35 bg-[#060e28]/85 p-4 shadow-[0_8px_42px_rgba(0,0,0,.4)] backdrop-blur-xl sm:p-6">
@@ -410,8 +433,48 @@ export default function GigaOrbitGame() {
                     <PrimaryButton outline onClick={() => syncView("menu")}>← BACK</PrimaryButton>
                   </div>
                   <p className="mt-2 text-base font-bold text-amber-300">🪙 {progress.credits} coins · Hull {progress.hull}/{100 + progress.upgrades.armor * 20}</p>
-                  <p className="mt-2 text-sm text-slate-300">Earn coins through completed missions and one-time achievement prizes. Spend them on actual spacecraft equipment. No real-money purchases.</p>
-                  <div className="mt-5 grid gap-3 sm:grid-cols-2">
+                  <section aria-label="Rocket fleet" className="mt-5">
+                    <h2 className="text-xl font-black">Rocket fleet</h2>
+                    <p className="mt-1 text-sm text-slate-300">Choose a vehicle for your next launch. Saved flights keep the rocket they started with.</p>
+                    <div className="mt-4 grid gap-4 md:grid-cols-[1fr_1fr]">
+                      <div aria-label="Browse rocket designs" className="grid grid-cols-2 gap-2 self-start">
+                        {FLEET.map((rocket) => (
+                          <button key={rocket.id} type="button" aria-pressed={craftInWorkshop.id === rocket.id} onClick={() => setInspectedRocket(rocket.id)}
+                            className="rounded-xl border border-white/15 bg-slate-950/55 p-3 text-left hover:border-cyan-300 aria-pressed:border-cyan-300 aria-pressed:bg-cyan-300/10">
+                            <span className="block text-sm font-extrabold">{rocket.name}</span>
+                            <span className="mt-0.5 block text-xs text-slate-300">{rocket.type}</span>
+                            <span className="mt-2 block text-xs font-semibold text-cyan-200">{progress.equippedRocket === rocket.id ? "Equipped" : progress.ownedRockets.includes(rocket.id) ? "Available" : `${rocket.price} coins`}</span>
+                          </button>
+                        ))}
+                      </div>
+                      <article className="overflow-hidden rounded-xl border border-white/15 bg-[#0b1628]">
+                        <div className="h-48 bg-[radial-gradient(ellipse_at_center,#30465f,transparent_75%)]">
+                          <FleetPreview rocketId={craftInWorkshop.id} />
+                        </div>
+                        <div className="px-4 pb-4">
+                          <h3 className="text-lg font-extrabold">{craftInWorkshop.name}</h3>
+                          <p className="mt-1 text-sm text-slate-300">{craftInWorkshop.description}</p>
+                          <dl aria-label="In-game performance" className="mt-3 grid grid-cols-3 gap-1 text-center text-xs">
+                            <div><dt className="text-slate-300">Base fuel</dt><dd className="font-bold">{craftInWorkshop.fuel}</dd></div>
+                            <div><dt className="text-slate-300">Launch thrust</dt><dd className="font-bold">{Math.round(craftInWorkshop.thrust * 100)}%</dd></div>
+                            <div><dt className="text-slate-300">Steering</dt><dd className="font-bold">{Math.round(craftInWorkshop.agility * 100)}%</dd></div>
+                          </dl>
+                          <button type="button" disabled={progress.equippedRocket === craftInWorkshop.id || (!progress.ownedRockets.includes(craftInWorkshop.id) && progress.credits < craftInWorkshop.price)}
+                            onClick={() => {
+                              const result = equipRocket(progressRef.current, craftInWorkshop.id);
+                              if (result.ok) { syncProgress(result.progress); playCue(610); }
+                              setMessage(result.message);
+                            }}
+                            className="mt-4 min-h-11 w-full rounded-lg bg-cyan-300 px-3 font-extrabold text-[#061328] disabled:opacity-55">
+                            {progress.equippedRocket === craftInWorkshop.id ? "ROCKET EQUIPPED" : progress.ownedRockets.includes(craftInWorkshop.id) ? `EQUIP ${craftInWorkshop.name}` : `UNLOCK & EQUIP · ${craftInWorkshop.price} COINS`}
+                          </button>
+                        </div>
+                      </article>
+                    </div>
+                  </section>
+                  {message && <p role="status" className="mt-4 rounded-lg bg-cyan-200/10 p-3 text-sm text-cyan-100">{message}</p>}
+                  <h2 className="mt-7 text-xl font-black">Flight supplies & upgrades</h2>
+                  <div className="mt-3 grid gap-3 sm:grid-cols-2">
                     {STORE.map(item => {
                       const price = itemPrice(item.id, progress);
                       const level = item.category === "upgrade" ? progress.upgrades[item.id as "tank" | "armor" | "suit"] : null;
@@ -428,7 +491,6 @@ export default function GigaOrbitGame() {
                     {savedMission && <PrimaryButton outline onClick={continueSaved}>▶ CONTINUE SAVED FLIGHT</PrimaryButton>}
                     <PrimaryButton onClick={() => start("moon")}>🚀 START MOON MISSION</PrimaryButton>
                   </div>
-                  {message && <p role="status" className="mt-4 rounded-lg bg-cyan-200/10 p-3 text-sm text-cyan-100">{message}</p>}
                 </section>
               )}
               {view === "awards" && (
@@ -469,27 +531,39 @@ export default function GigaOrbitGame() {
                   <p className="mt-3 text-xs text-slate-400">Original synthetic mission chimes play after user actions when effects are on. No streamed music is required.</p>
                 </section>
               )}
-              {message && <p role="status" className="mt-4 rounded-lg bg-[#142e40]/85 p-3 text-sm text-cyan-200">{message}</p>}
+              {message && view !== "workshop" && <p role="status" className="mt-4 rounded-lg bg-[#142e40]/85 p-3 text-sm text-cyan-200">{message}</p>}
             </div>
           </div>
         </div>
       )}
 
-      {view === "game" && mission && (
+      {view === "game" && portrait && (
+        <section aria-label="Landscape required" className="grid h-full place-items-center overflow-auto bg-[radial-gradient(ellipse_at_top,#153656,#020715_72%)] p-6 text-center">
+          <div className="max-w-sm">
+            <p className="text-xs font-bold tracking-widest text-cyan-300">GIGAORBIT FLIGHT</p>
+            <h1 className="mt-3 text-3xl font-black">Turn your phone sideways</h1>
+            <p className="mb-6 mt-3 text-slate-200">The flight is held while your screen is upright. Turn on auto-rotate if the screen stays in portrait.</p>
+            <PrimaryButton outline onClick={backToMenu}>SAVE & MAIN MENU</PrimaryButton>
+          </div>
+        </section>
+      )}
+      {view === "game" && mission && !portrait && (
         <div className="absolute inset-0 overflow-hidden" style={{ touchAction: "none" }}>
+          {isLaunch && <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#08162e] via-[#1c496e] to-[#92b8ce]" style={{ opacity: atmosphere }} />}
+          {mission.stage === "orbit" && <div aria-hidden className="absolute inset-x-0 bottom-0 h-[28%] bg-[url('/gigaorbit/earth-orbit.webp')] bg-cover bg-bottom opacity-55 [mask-image:linear-gradient(transparent,black_65%)]" />}
           <div className="absolute inset-0 z-[1]"><Scene mission={mission} /></div>
           <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-[#010715]/50 via-transparent to-[#02091b]/65" />
           <header className="pointer-events-none absolute inset-x-0 top-0 z-[5] flex items-start justify-between gap-2 px-3 pb-2 pt-3 sm:px-6" style={{ paddingTop: "max(.65rem, env(safe-area-inset-top))" }}>
             <div className="max-w-[64%] rounded-xl border border-cyan-300/35 bg-[#03122a]/85 p-2.5 shadow-xl backdrop-blur-sm sm:p-3">
-              <p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-cyan-300 sm:text-xs">GIGAORBIT · {stageName(mission.stage)}</p>
+              <p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-cyan-300 sm:text-xs">{rocketFor(mission.rocketId).name} · {stageName(mission.stage)}</p>
               <p className="mt-1 text-xs font-semibold leading-5 text-white sm:text-sm">{objective(mission)}</p>
             </div>
             <button type="button" onClick={() => syncPaused(true)} className="pointer-events-auto min-h-11 rounded-xl border border-white/35 bg-[#06152f]/90 px-3 text-sm font-black text-white">Ⅱ PAUSE</button>
           </header>
 
-          <div className="pointer-events-none absolute left-3 top-[112px] z-[4] w-[152px] rounded-xl border border-cyan-300/25 bg-[#061327]/80 p-3 text-[11px] shadow-lg backdrop-blur-sm sm:left-6 sm:top-[120px] sm:w-[190px] sm:text-sm">
+          <div className="pointer-events-none absolute left-3 top-[98px] z-[4] w-[152px] rounded-xl border border-cyan-300/25 bg-[#061327]/80 p-3 text-[11px] shadow-lg backdrop-blur-sm sm:left-6 sm:w-[174px] [@media(max-height:460px)]:top-[70px] [@media(max-height:460px)]:p-2">
             {mission.stage === "launch" && <><p>ALTITUDE <strong className="float-right text-cyan-200">{mission.altitudeKm.toFixed(1)} km</strong></p><p className="mt-2">SPEED <strong className="float-right text-cyan-200">{Math.round(mission.speed)} m/s</strong></p></>}
-            {mission.stage === "orbit" && <><p>ORBIT <strong className="float-right text-cyan-200">120 km</strong></p><p className="mt-2">STATUS <strong className="float-right text-green-300">STABLE</strong></p></>}
+            {mission.stage === "orbit" && <><p>ORBIT <strong className="float-right text-cyan-200">{ORBIT_ALTITUDE_KM} km</strong></p><p className="mt-2">STATUS <strong className="float-right text-green-300">STABLE</strong></p></>}
             {mission.stage === "transfer" && <><p>TRANSFER <strong className="float-right text-cyan-200">{Math.round(mission.transfer)}%</strong></p><div className="mt-2 h-2 rounded-full bg-white/20"><div className="h-2 rounded-full bg-cyan-400" style={{ width: `${mission.transfer}%` }} /></div></>}
             {mission.stage === "landing" && <><p>ALTITUDE <strong className="float-right text-cyan-200">{Math.ceil(mission.landingAltitude)} m</strong></p><p className="mt-2">DESCENT <strong className="float-right text-cyan-200">{mission.descent.toFixed(1)} m/s</strong></p><p className="mt-2">TARGET <strong className="float-right text-cyan-200">{Math.abs(mission.offset).toFixed(0)} m</strong></p></>}
             {mission.stage === "eva" && <><p>SAMPLES <strong className="float-right text-cyan-200">{mission.samples}/{SAMPLE_POINTS[mission.destination].length}</strong></p><p className="mt-2">TO TARGET <strong className="float-right text-cyan-200">{Math.round(sampleDistance(mission))} m</strong></p></>}
@@ -500,7 +574,7 @@ export default function GigaOrbitGame() {
           </div>
 
           {!["complete", "failed", "eva"].includes(mission.stage) && (
-            <div className="pointer-events-auto absolute right-3 top-[100px] z-[6] flex max-w-[42%] flex-col gap-2 sm:right-6 sm:top-[110px]">
+            <div className="pointer-events-auto absolute right-3 top-[94px] z-[6] flex max-w-[42%] flex-col gap-2 sm:right-6 [@media(max-height:460px)]:top-[70px]">
               <button type="button" disabled={paused || progress.inventory.fuelCell < 1 || mission.fuel >= mission.maxFuel - 0.01}
                 onClick={() => activateKit("fuelCell")} className="min-h-11 rounded-lg border border-cyan-300/40 bg-[#06243d]/85 px-2 text-[11px] font-bold text-cyan-100 backdrop-blur-sm disabled:opacity-45">
                 ⛽ REFUEL +35 ({progress.inventory.fuelCell})
@@ -512,7 +586,7 @@ export default function GigaOrbitGame() {
             </div>
           )}
           {mission.stage === "orbit" && <div className="pointer-events-auto absolute bottom-[11%] left-1/2 z-[7] w-max max-w-[94%] -translate-x-1/2"><PrimaryButton onClick={() => performAction("transfer")}>🪐 BEGIN {mission.destination.toUpperCase()} TRANSFER</PrimaryButton></div>}
-          {mission.stage === "complete" && <div className="absolute inset-0 z-[9] grid place-items-center bg-[#03091d]/88 p-4 backdrop-blur-md">
+          {mission.stage === "complete" && <div className="absolute inset-0 z-[9] grid place-items-center overflow-auto bg-[#03091d]/88 p-4 backdrop-blur-md">
             <div className="w-full max-w-lg rounded-3xl border border-cyan-200/40 bg-gradient-to-br from-[#0b2746] to-[#1b1240] p-6 text-center shadow-2xl">
               <p className="text-5xl">🏆</p><h2 className="mt-3 text-3xl font-black">MISSION COMPLETED!</h2>
               <p className="mt-3 text-cyan-100">Samples returned safely from the {mission.destination === "moon" ? "Moon" : "Martian surface"}.</p>
@@ -525,7 +599,7 @@ export default function GigaOrbitGame() {
               </div>
             </div>
           </div>}
-          {mission.stage === "failed" && <div className="absolute inset-0 z-[9] grid place-items-center bg-[#03091d]/85 p-4">
+          {mission.stage === "failed" && <div className="absolute inset-0 z-[9] grid place-items-center overflow-auto bg-[#03091d]/85 p-4">
             <div className="w-full max-w-md rounded-3xl border border-orange-400/50 bg-[#101932] p-6 text-center">
               <p className="text-4xl">⚠️</p><h2 className="mt-3 text-2xl font-black">MISSION INTERRUPTED</h2>
               <p className="mt-3 text-sm text-orange-100">{mission.message}</p>
@@ -546,7 +620,7 @@ export default function GigaOrbitGame() {
                     </div>
                     <div className="flex flex-wrap justify-end gap-2">
                       <HoldButton label="BOOST" color="orange" onStart={() => { motionRef.current.boost = true; }} onEnd={() => { motionRef.current.boost = false; }} />
-                      <button type="button" disabled={mission.altitudeKm < 25 || mission.staged} onClick={() => performAction("stage")} className="min-h-11 rounded-xl border border-cyan-100 bg-cyan-300 px-4 text-xs font-black text-[#061328] disabled:opacity-40">{mission.staged ? "STAGED ✓" : "STAGE"}</button>
+                      <button type="button" disabled={mission.altitudeKm < STAGE_ALTITUDE_KM || mission.staged} onClick={() => performAction("stage")} className="min-h-11 rounded-xl border border-cyan-100 bg-cyan-300 px-4 text-xs font-black text-[#061328] disabled:opacity-40 enabled:ring-2 enabled:ring-cyan-100/65">{mission.staged ? "STAGED ✓" : "SEPARATE STAGE"}</button>
                     </div>
                   </>
                 )}
@@ -585,13 +659,13 @@ export default function GigaOrbitGame() {
               </div>
             </div>
           )}
-          {paused && <div className="absolute inset-0 z-[9] grid place-items-center bg-[#010617]/90 p-4">
+          {paused && <div className="absolute inset-0 z-[9] grid place-items-center overflow-auto bg-[#010617]/90 p-4">
             <div className="w-full max-w-sm rounded-2xl border border-cyan-300/40 bg-[#101931] p-6 text-center">
               <h2 className="text-3xl font-black">PAUSED</h2><p className="my-3 text-sm text-slate-300">Your mission and progress are saved on this device.</p>
               <div className="flex flex-col gap-3"><PrimaryButton onClick={() => syncPaused(false)}>RESUME MISSION</PrimaryButton><PrimaryButton outline onClick={openWorkshopFromFlight}>VISIT WORKSHOP (FLIGHT SAVED)</PrimaryButton><PrimaryButton outline onClick={resetForNewMission}>RESTART MISSION</PrimaryButton><PrimaryButton outline onClick={backToMenu}>SAVE & MAIN MENU</PrimaryButton></div>
             </div>
           </div>}
-          {message && !paused && !["complete", "failed"].includes(mission.stage) && <div role="status" className="pointer-events-none absolute left-1/2 top-[76px] z-[6] w-[min(92vw,470px)] -translate-x-1/2 rounded-lg bg-[#072542]/75 px-3 py-1.5 text-center text-[10px] font-semibold text-cyan-100 sm:text-xs">{message}</div>}
+          {message && !paused && !["complete", "failed"].includes(mission.stage) && <div role="status" className="pointer-events-none absolute left-1/2 top-3 z-[6] hidden w-[min(33vw,360px)] xl:block -translate-x-1/2 rounded-lg bg-[#072542]/75 px-3 py-1.5 text-center text-[10px] font-semibold text-cyan-100 sm:text-xs">{message}</div>}
           <p className="pointer-events-none absolute bottom-1.5 left-1/2 z-[4] w-max -translate-x-1/2 text-[9px] tracking-wide text-slate-300">GIGAORBIT WEB · 3D ARCADE PROTOTYPE</p>
         </div>
       )}

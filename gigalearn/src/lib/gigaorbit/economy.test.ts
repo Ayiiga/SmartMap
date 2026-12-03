@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { award, newMission, newProgress, restoreMission, restoreProgress } from "./engine";
-import { AWARDS, buyItem, claimAward, itemPrice, preparedMission, recordCrash, recordSuccess, applyConsumable } from "./economy";
+import { advance, award, newMission, newProgress, restoreMission, restoreProgress } from "./engine";
+import { AWARDS, buyItem, claimAward, itemPrice, preparedMission, recordCrash, recordSuccess, applyConsumable, equipRocket } from "./economy";
+import { FLEET } from "./fleet";
 
 describe("GigaOrbit coin economy and achievement integrity", () => {
   it("grants 250 fictional starter coins only once, including existing pilot migrations", () => {
@@ -84,4 +85,25 @@ describe("GigaOrbit coin economy and achievement integrity", () => {
     expect(restored?.maxHull).toBe(100);
     expect(restored?.suitLevel).toBe(0);
   });
+});
+
+it("migrates older pilots and preserves the selected vehicle and flight characteristics", () => {
+  const legacy = { ...newProgress(), equippedRocket: undefined, ownedRockets: undefined };
+  const restored = restoreProgress(JSON.stringify(legacy));
+  expect(restored.ownedRockets).toEqual(["pioneer", "swift"]);
+  expect(new Set(FLEET.map((rocket) => rocket.id)).size).toBe(6);
+
+  const atlas = equipRocket(restored, "atlas");
+  expect(atlas.progress.credits).toBe(restored.credits - 180);
+  expect(equipRocket(atlas.progress, "atlas").progress.credits).toBe(atlas.progress.credits);
+  expect(equipRocket(atlas.progress, "titan").ok).toBe(false);
+  expect(restoreProgress(JSON.stringify(atlas.progress)).equippedRocket).toBe("atlas");
+
+  const mission = preparedMission("moon", atlas.progress);
+  const pioneer = preparedMission("moon", restored);
+  const restoredMission = restoreMission(JSON.stringify(mission));
+  expect(restoredMission?.rocketId).toBe("atlas");
+  expect(restoredMission?.maxFuel).toBe(110);
+  const input = { x: 0, y: 0, boost: false, brake: false, throttleDelta: 0 };
+  expect(advance(mission, input, 0.05).speed).toBeGreaterThan(advance(pioneer, input, 0.05).speed);
 });

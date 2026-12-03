@@ -10,6 +10,7 @@ PAGE = ROOT / "src" / "app" / "gigaorbit" / "page.tsx"
 GAME = ROOT / "src" / "components" / "gigaorbit" / "game.tsx"
 SCENE = ROOT / "src" / "components" / "gigaorbit" / "scene.tsx"
 ENGINE = ROOT / "src" / "lib" / "gigaorbit" / "engine.ts"
+MODEL = ROOT / "src" / "components" / "gigaorbit" / "rocket-model.tsx"
 
 ASSETS = {
     "gigaorbit-icon.webp", "launch-cockpit.webp", "mission-overview.webp",
@@ -17,7 +18,7 @@ ASSETS = {
     "launch-rocket.webp", "lunar-rover.webp",
 }
 
-for file in (PAGE, GAME, SCENE, ENGINE):
+for file in (PAGE, GAME, SCENE, ENGINE, MODEL):
     assert file.is_file(), f"Missing GigaOrbit source: {file.relative_to(ROOT)}"
 sources = "\n".join(path.read_text(encoding="utf-8") for path in (PAGE, GAME, SCENE, ENGINE))
 game = GAME.read_text(encoding="utf-8")
@@ -31,11 +32,13 @@ for name in sorted(ASSETS):
     body = asset.read_bytes()
     assert 10_000 < len(body) < 5_000_000, f"Invalid image size for {name}"
     assert body[:4] == b"RIFF" and body[8:12] == b"WEBP", f"Not a WebP binary: {name}"
-    assert f"/gigaorbit/{name}" in sources, f"Image not wired into playable game: {name}"
+    # The rendered spacecraft and terrain replaced the old static flight mockups.
+    if name in {"gigaorbit-icon.webp", "launch-cockpit.webp", "mission-flow.webp", "earth-orbit.webp"}:
+        assert f"/gigaorbit/{name}" in sources, f"Image not wired into playable game: {name}"
 
 for token in ("GigaOrbitGame", "from \"@/components/gigaorbit/game\""):
     assert token in page, token
-for token in ('<Canvas', 'Rocket', 'Astronaut', 'Terrain', 'useFrame'):
+for token in ('<Canvas', 'RocketModel', 'Astronaut', 'Terrain', 'useFrame'):
     assert token in scene, f"Real-time 3D scene element missing: {token}"
 for token in ('onPointerDown', 'onPointerMove', 'performInteract', 'performAction', 'continueSaved', 'syncPaused', 'localStorage', 'Scene mission='):
     assert token in game, f"Playable controller or save action missing: {token}"
@@ -55,6 +58,6 @@ for token in ("buyItem(", "applyConsumable(", "claimAward(", "recordCrash(", "fu
 for token in ("ROCKET WORKSHOP", "AWARDS & PRIZES", "REFUEL +35", "REPAIR +35", "applyConsumable("):
     assert token in game, f"Actual in-game economy control missing: {token}"
 assert "GigaOrbitGame" in PLAY.read_text(encoding="utf-8")
-assert "play-economy-2026-11-22" in VERSION.read_text(encoding="utf-8")
-print("PASS: 8 authentic WebP assets, real 3D, touch controls, save, shop, awards, cache-bypass route and release diagnostic")
+assert 'flightOrientation: "landscape"' in VERSION.read_text(encoding="utf-8")
+print("PASS: 8 valid WebP assets, real 3D, touch controls, save, shop, awards, cache-bypass route and release diagnostic")
 print("NOT VERIFIED: Android physical touchscreen, browser WebGL rendering, actual frame rates or Vercel live deployment")

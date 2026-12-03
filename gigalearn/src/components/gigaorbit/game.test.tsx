@@ -54,6 +54,27 @@ describe("GigaOrbit real browser UI controls", () => {
     clickButton("RESUME MISSION");
     expect(container.textContent).toContain("ROCKET LAUNCH");
   });
+  it("equips a purchased launcher and flies it after a portrait-to-landscape change", () => {
+    let portrait = true;
+    const orientation = new EventTarget();
+    Object.defineProperty(orientation, "matches", { get: () => portrait });
+    vi.stubGlobal("matchMedia", () => orientation);
+    mount();
+    clickButton("ROCKET WORKSHOP");
+    clickButton("Atlas");
+    clickButton("UNLOCK & EQUIP");
+    expect(container.textContent).toContain("70 coins");
+    expect(window.localStorage.getItem("gigaorbit_web_pilot_v1")).toContain('"equippedRocket":"atlas"');
+    clickButton("START MOON MISSION");
+    expect(container.textContent).toContain("Turn your phone sideways");
+    expect(container.querySelector('[data-testid="mission-3d-scene"]')).toBeNull();
+    act(() => {
+      portrait = false;
+      orientation.dispatchEvent(new Event("change"));
+    });
+    expect(container.textContent).toContain("Atlas · ROCKET LAUNCH");
+    expect(container.querySelector('[data-testid="mission-3d-scene"]')).not.toBeNull();
+  });
   it("shows unlocked and future destinations without fake Play buttons", () => {
     mount();
     clickButton("DESTINATIONS");
