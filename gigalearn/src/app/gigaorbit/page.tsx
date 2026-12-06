@@ -3,7 +3,7 @@ import GigaOrbitGame from "@/components/gigaorbit/game";
 
 export const metadata: Metadata = {
   title: "Play GigaOrbit: Beyond Earth | Giga3 AI",
-  description: "Play GigaOrbit in your browser. Pilot a real-time 3D rocket from Earth to the Moon, land safely, explore as an astronaut, collect samples and unlock Mars. Created by Giga3 AI.",
+  description: "Play GigaOrbit in your browser. Pilot a rocket through photographic space scenes from Earth to the Moon, land safely, explore as an astronaut, collect samples and unlock Mars. Created by Giga3 AI.",
   openGraph: {
     title: "Play GigaOrbit: Beyond Earth",
     description: "Launch. Explore. Discover. A playable space adventure by Giga3 AI.",
