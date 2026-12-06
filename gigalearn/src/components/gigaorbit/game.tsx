@@ -381,7 +381,6 @@ export default function GigaOrbitGame() {
   const craftInWorkshop = rocketFor(inspectedRocket ?? progress.equippedRocket);
   const advancedFleet = "airframe" in craftInWorkshop;
   const coinShortfall = progress.ownedRockets.includes(craftInWorkshop.id) ? 0 : Math.max(0, craftInWorkshop.price - progress.credits);
-  const isLaunch = mission?.stage === "launch";
 
   return (
     <main ref={gameRoot} data-orbit-release={ORBIT_RELEASE} className="relative h-[100dvh] w-full overflow-hidden bg-[#020715] text-white" style={{ touchAction: "pan-y" }}>
