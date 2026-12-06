@@ -33,8 +33,8 @@
 @container (max-height: 460px) {
   .joystick { width: 78px; height: 78px; }
   .stick { width: 32px; height: 32px; }
-  .telemetry { top: 70px; padding: 0.5rem; }
-  .supplies { top: 70px; }
+  .telemetry { top: 82px; padding: 0.5rem; }
+  .supplies { top: 82px; }
 }
 
 @container (max-height: 355px) {

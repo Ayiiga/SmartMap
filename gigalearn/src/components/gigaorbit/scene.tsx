@@ -52,7 +52,7 @@ export function GigaOrbitScene({ mission, close }: { mission: Mission; close: bo
         <Photo name={backdrop} className="object-cover" />
       </div>
       {eva && (
-        <div className="absolute w-[22%] max-w-52" style={{ height: "28%", left: `${50 + clamp(-mission.evaX * 2.8, -23, 23)}%`, top: `${55 + clamp(-mission.evaZ * 2, -21, 12)}%`, transform: "translate(-50%, -50%)" }}>
+        <div className="absolute w-[22%] max-w-52" style={{ height: "28%", left: `${clamp(36 - mission.evaX * 2.8, 21, 73)}%`, top: `${57 + clamp(-mission.evaZ * 2, -16, 12)}%`, transform: "translate(-50%, -50%)" }}>
           <Photo name="flight-lander" className="object-contain" />
         </div>
       )}

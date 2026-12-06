@@ -628,7 +628,7 @@ export default function GigaOrbitGame() {
             </div>
             <div className="flex gap-1.5">
               <button type="button" onClick={() => setCloseCamera((value) => !value)} aria-pressed={closeCamera} className="pointer-events-auto min-h-11 rounded-xl border border-white/35 bg-[#06152f]/90 px-2 text-xs font-bold text-white">ZOOM</button>
-            <button type="button" onClick={() => syncPaused(true)} className="pointer-events-auto min-h-11 rounded-xl border border-white/35 bg-[#06152f]/90 px-3 text-sm font-black text-white">Ⅱ PAUSE</button>
+            <button type="button" onClick={() => syncPaused(true)} className="pointer-events-auto min-h-11 rounded-xl border border-white/35 bg-[#06152f]/90 px-3 text-sm font-black text-white">PAUSE</button>
             </div>
           </header>
 
