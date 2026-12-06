@@ -9,10 +9,6 @@ import { missionDay } from "@/lib/gigaorbit/trials";
 vi.mock("./flight-layout.module.css", () => ({ default: {} }));
 vi.mock("./launch-splash", () => ({ LaunchSplash: () => null }));
 
-// Test real DOM interaction without installing new test dependencies or WebGL.
-vi.mock("next/dynamic", () => ({
-  default: () => function SceneStub() { return <div data-testid="mission-3d-scene" />; },
-}));
 vi.mock("next/image", () => ({
   default: (props: Record<string, unknown>) => {
     const { fill: _fill, priority: _priority, sizes: _sizes, unoptimized: _unoptimized, ...attributes } = props;
@@ -28,6 +24,8 @@ let root: Root;
 beforeEach(() => {
   (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   window.localStorage.clear();
+  vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue(undefined);
+  vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
   vi.stubGlobal("requestAnimationFrame", () => 1);
   vi.stubGlobal("cancelAnimationFrame", () => undefined);
   container = document.createElement("div");
@@ -38,6 +36,7 @@ afterEach(() => {
   act(() => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 function mount(): void {
@@ -50,11 +49,13 @@ function clickButton(name: string): HTMLButtonElement {
   return button;
 }
 describe("GigaOrbit real browser UI controls", () => {
-  it("starts the actual 3D game and pauses/resumes gameplay", () => {
+  it("starts the photographic game and pauses/resumes gameplay", () => {
     mount();
     clickButton("START EARTH");
-    expect(container.querySelector('[data-testid="mission-3d-scene"]')).not.toBeNull();
+    expect(container.querySelector('[data-orbit-scene="launch"]')).not.toBeNull();
     expect(container.textContent).toContain("ROCKET LAUNCH");
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledTimes(3);
+    expect(clickButton("ZOOM").getAttribute("aria-pressed")).toBe("false");
     clickButton("PAUSE");
     expect(container.textContent).toContain("RESUME MISSION");
     clickButton("RESUME MISSION");
@@ -74,13 +75,13 @@ describe("GigaOrbit real browser UI controls", () => {
     clickButton("START MOON MISSION");
     expect(container.textContent).toContain("Atlas · ROCKET LAUNCH");
     expect(container.querySelector("[data-flight-cockpit]")).not.toBeNull();
-    expect(container.querySelector('[data-testid="mission-3d-scene"]')).not.toBeNull();
+    expect(container.querySelector('[data-orbit-scene="launch"]')).not.toBeNull();
     act(() => {
       portrait = false;
       orientation.dispatchEvent(new Event("change"));
     });
     expect(container.textContent).toContain("Atlas · ROCKET LAUNCH");
-    expect(container.querySelector('[data-testid="mission-3d-scene"]')).not.toBeNull();
+    expect(container.querySelector('[data-orbit-scene="launch"]')).not.toBeNull();
   });
   it("shows coin prices for the advanced fleet and prevents spending beyond the balance", () => {
     mount();
@@ -93,6 +94,19 @@ describe("GigaOrbit real browser UI controls", () => {
     clickButton("Zenith Prime");
     expect(clickButton("UNLOCK & EQUIP · 1800 COINS").disabled).toBe(true);
     expect(container.textContent).toContain("1,550 more coins");
+  });
+  it("restores Moon EVA with an astronaut, lander, rover and local audio", () => {
+    const mission = prepareTrial({ id: "survey", day: missionDay() }, newProgress());
+    window.localStorage.setItem("gigaorbit_web_mission_v1", JSON.stringify(mission));
+    mount();
+    clickButton("CONTINUE SAVED FLIGHT");
+
+    const scene = container.querySelector('[data-orbit-scene="eva"]');
+    for (const asset of ["surface-moon", "flight-astronaut", "flight-lander", "flight-rover"]) {
+      expect(scene?.querySelector(`img[src="/gigaorbit/${asset}.webp"]`)).not.toBeNull();
+    }
+    expect(scene?.querySelector("canvas")).toBeNull();
+    expect(container.querySelector('audio[src="/gigaorbit/flight-score.mp3"]')).not.toBeNull();
   });
   it("clears a completed checkpoint so a resumed trial can be replayed", () => {
     const mission = prepareTrial({ id: "survey", day: missionDay() }, newProgress());

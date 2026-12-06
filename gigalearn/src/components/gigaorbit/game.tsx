@@ -1,6 +1,5 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -20,14 +19,9 @@ import { OfflineStatus } from "./offline-status";
 import { requestFlightLandscape } from "./flight-orientation";
 import flightLayout from "./flight-layout.module.css";
 
-const Scene = dynamic(() => import("./scene").then((mod) => mod.GigaOrbitScene), {
-  ssr: false,
-  loading: () => <div className="grid h-full place-items-center text-sm font-semibold text-cyan-200">Preparing 3D spacecraft…</div>,
-});
-const FleetPreview = dynamic(() => import("./scene").then((mod) => mod.FleetPreview), {
-  ssr: false,
-  loading: () => <div className="grid h-full place-items-center text-sm text-slate-300">Loading spacecraft preview…</div>,
-});
+import { GigaOrbitScene, FleetPreview } from "./scene";
+import { FlightAudio } from "./flight-audio";
+
 type View = "menu" | "game" | "map" | "help" | "settings" | "workshop" | "awards" | "trials";
 type MoveAxis = { x: number; y: number };
 const PROGRESS_KEY = "gigaorbit_web_pilot_v1";
@@ -125,6 +119,8 @@ export default function GigaOrbitGame() {
   const [message, setMessage] = useState<string | null>(null);
   const [selectedDestination, setSelectedDestination] = useState<Destination>("moon");
   const [mute, setMute] = useState(false);
+  const [music, setMusic] = useState(true);
+  const [closeCamera, setCloseCamera] = useState(true);
   const playCue = useCallback((frequency: number) => {
     if (mute) return;
     try {
@@ -386,10 +382,10 @@ export default function GigaOrbitGame() {
   const advancedFleet = "airframe" in craftInWorkshop;
   const coinShortfall = progress.ownedRockets.includes(craftInWorkshop.id) ? 0 : Math.max(0, craftInWorkshop.price - progress.credits);
   const isLaunch = mission?.stage === "launch";
-  const atmosphere = isLaunch ? Math.max(0, 1 - mission.altitudeKm / 55) : 0;
 
   return (
     <main ref={gameRoot} data-orbit-release={ORBIT_RELEASE} className="relative h-[100dvh] w-full overflow-hidden bg-[#020715] text-white" style={{ touchAction: "pan-y" }}>
+      <FlightAudio mission={mission} active={view === "game" && !paused && mission !== null && mission.stage !== "complete" && mission.stage !== "failed"} muted={mute} music={music} />
       {view !== "game" && <>
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-[url('/gigaorbit/earth-orbit.webp')] bg-cover bg-[center_65%] opacity-45" />
         <div aria-hidden className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#020617] via-[#030717]/55 to-[#040719]/70" />
@@ -611,8 +607,8 @@ export default function GigaOrbitGame() {
                   <h1 className="text-3xl font-black">Flight settings</h1><p className="mt-3 text-slate-200">Choose handling for your next expedition.</p>
                   <div className="mt-5 flex flex-wrap gap-2"><PrimaryButton outline={progress.mode !== "explorer"} onClick={() => changeMode("explorer")}>EXPLORER MODE</PrimaryButton><PrimaryButton outline={progress.mode !== "pilot"} onClick={() => changeMode("pilot")}>PILOT MODE</PrimaryButton></div>
                   <p className="mt-4 text-sm text-slate-300">Explorer offers gentle steering assistance and landing stabilization. Pilot gives more manual control.</p>
-                  <div className="mt-6 flex flex-wrap gap-2"><PrimaryButton outline onClick={() => setMute((v) => !v)}>{mute ? "🔇 EFFECTS OFF" : "🔊 EFFECTS ON"}</PrimaryButton><PrimaryButton onClick={() => syncView("menu")}>SAVE & BACK</PrimaryButton></div>
-                  <p className="mt-3 text-xs text-slate-400">Original synthetic mission chimes play after user actions when effects are on. No streamed music is required.</p>
+                  <div className="mt-6 flex flex-wrap gap-2"><PrimaryButton outline onClick={() => setMute((v) => !v)}>{mute ? "🔇 EFFECTS OFF" : "🔊 EFFECTS ON"}</PrimaryButton><PrimaryButton outline onClick={() => setMusic((value) => !value)}>{music ? "MUSIC ON" : "MUSIC OFF"}</PrimaryButton><PrimaryButton onClick={() => syncView("menu")}>SAVE & BACK</PrimaryButton></div>
+                  <p className="mt-3 text-xs text-slate-400">Cabin ambience, engine sound and the original mission score are available offline.</p>
                 </section>
               )}
               {message && view !== "workshop" && <p role="status" className="mt-4 rounded-lg bg-[#142e40]/85 p-3 text-sm text-cyan-200">{message}</p>}
@@ -623,9 +619,7 @@ export default function GigaOrbitGame() {
 
       {view === "game" && mission && (
         <div className={flightLayout.cockpit} data-flight-cockpit>
-          {isLaunch && <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-[#08162e] via-[#1c496e] to-[#92b8ce]" style={{ opacity: atmosphere }} />}
-          {mission.stage === "orbit" && <div aria-hidden className="absolute inset-x-0 bottom-0 h-[28%] bg-[url('/gigaorbit/earth-orbit.webp')] bg-cover bg-bottom opacity-55 [mask-image:linear-gradient(transparent,black_65%)]" />}
-          <div className="absolute inset-0 z-[1]"><Scene mission={mission} /></div>
+          <GigaOrbitScene mission={mission} close={closeCamera} />
           <div className="pointer-events-none absolute inset-0 z-[2] bg-gradient-to-b from-[#010715]/50 via-transparent to-[#02091b]/65" />
           <div className={`pointer-events-none absolute ${flightLayout.safeFrame}`}>
           <header className="pointer-events-none absolute inset-x-0 top-0 z-[5] flex items-start justify-between gap-2 px-3 pb-2 pt-3 sm:px-6">
@@ -633,7 +627,10 @@ export default function GigaOrbitGame() {
               <p className="text-[9px] font-extrabold uppercase tracking-[.18em] text-cyan-300 sm:text-xs">{rocketFor(mission.rocketId).name} · {stageName(mission.stage)}</p>
               <p className="mt-1 text-xs font-semibold leading-5 text-white sm:text-sm">{objective(mission)}</p>
             </div>
+            <div className="flex gap-1.5">
+              <button type="button" onClick={() => setCloseCamera((value) => !value)} aria-pressed={closeCamera} className="pointer-events-auto min-h-11 rounded-xl border border-white/35 bg-[#06152f]/90 px-2 text-xs font-bold text-white">ZOOM</button>
             <button type="button" onClick={() => syncPaused(true)} className="pointer-events-auto min-h-11 rounded-xl border border-white/35 bg-[#06152f]/90 px-3 text-sm font-black text-white">Ⅱ PAUSE</button>
+            </div>
           </header>
 
           <div className={`pointer-events-none absolute left-3 top-[98px] z-[4] w-[152px] rounded-xl border border-cyan-300/25 bg-[#061327]/80 p-3 text-[11px] shadow-lg backdrop-blur-sm sm:left-6 sm:w-[174px] ${flightLayout.telemetry}`}>
