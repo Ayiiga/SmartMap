@@ -20,6 +20,9 @@ var _delete_confirm: bool = false
 var _delete_button: Button
 var _loading: bool = true
 var _save_timer: Timer
+var _radio_preview: AudioStreamPlayer
+var _preview_index: int = 0
+const RADIO_PREVIEWS: Array[String] = ["liftoff", "earth_orbit", "touchdown"]
 
 func _ready() -> void:
 	_save_timer = Timer.new()
@@ -27,6 +30,8 @@ func _ready() -> void:
 	_save_timer.wait_time = 0.35
 	add_child(_save_timer)
 	_save_timer.timeout.connect(_flush_settings)
+	_radio_preview = AudioStreamPlayer.new()
+	add_child(_radio_preview)
 	var frame: Dictionary = UI.menu_frame(self, "Settings", _menu)
 	var col: VBoxContainer = frame["body"]
 	var groups: GridContainer = UI.menu_grid(col, 2, 386)
@@ -40,7 +45,7 @@ func _ready() -> void:
 	_sound_on = _checkbox(audio, "ROCKET / ALERT SOUND", "sound_enabled", true)
 	_sound_volume = _slider(audio, "SOUND EFFECTS VOLUME", "sound_volume", 0.65)
 	_voice_on = _checkbox(audio, "SHIP SPEAKER / RADIO", "voice_enabled", true)
-	_voice_volume = _slider(audio, "RADIO VOICE VOLUME", "voice_volume", 0.8)
+	_voice_volume = _slider(audio, "MISSION CONTROL VOICE VOLUME", "voice_volume", 0.8)
 	_camera_mode = _choice(flight, "CAMERA VIEW", ["Chase", "Cockpit", "External", "Wide"], maxi(0, ["chase", "cockpit", "external", "wide"].find(str(GameState.settings.get("camera_mode", "chase")))))
 	_camera_zoom = _slider(flight, "CAMERA ZOOM", "camera_zoom", 1.0)
 	_camera_zoom.min_value = 0.7
@@ -56,7 +61,7 @@ func _ready() -> void:
 	var test_sound: Button = UI.button("TEST ROCKET SOUND")
 	buttons.add_child(test_sound)
 	test_sound.pressed.connect(_test_sound)
-	var test_radio: Button = UI.button("TEST SHIP SPEAKER")
+	var test_radio: Button = UI.button("TEST SHIP SPEAKER · RADIO PREVIEW")
 	buttons.add_child(test_radio)
 	test_radio.pressed.connect(_test_radio)
 	var bottom: HBoxContainer = UI.row()
@@ -117,6 +122,11 @@ func _slider(grid: VBoxContainer, title: String, key: String, default_value: flo
 	slider.value = float(GameState.settings.get(key, default_value))
 	slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.add_child(slider)
+	if key != "camera_zoom":
+		var readout: Label = UI.label("%d%%" % roundi(slider.value * 100.0), 15, UI.ACCENT)
+		readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(readout)
+		slider.value_changed.connect(func(value: float) -> void: readout.text = "%d%%" % roundi(value * 100.0))
 	return slider
 
 func _checkbox(grid: VBoxContainer, title: String, key: String, default_value: bool) -> CheckBox:
@@ -154,6 +164,10 @@ func _save() -> void:
 	GameState.settings["camera_inverted"] = _invert.button_pressed
 	GameState.settings["debug_overlay"] = _debug.button_pressed
 	GameState.apply_settings()
+	if is_instance_valid(_radio_preview):
+		_radio_preview.volume_db = linear_to_db(maxf(0.0001, _voice_volume.value))
+		if not _voice_on.button_pressed or _voice_volume.value <= 0.0 or _master.value <= 0.0:
+			_radio_preview.stop()
 	_save_timer.start()
 	_feedback.text = "✓ Changes applied. Autosaving…"
 
@@ -188,11 +202,24 @@ func _test_sound() -> void:
 	_feedback.text = "Rocket test played." if _sound_on.button_pressed else "Turn on ROCKET / ALERT SOUND to hear the test."
 
 func _test_radio() -> void:
-	GameAudio.communicate("GigaOrbit Mission Control. Radio check. Press left or right to dodge comets.")
-	if _voice_on.button_pressed and GameAudio.speech_supported():
-		_feedback.text = "Voice test sent to your phone's installed speech engine."
-	else:
-		_feedback.text = "Radio message and beeps work offline. Spoken voice requires an installed English TTS voice."
+	if not _voice_on.button_pressed or _voice_volume.value <= 0.0 or _master.value <= 0.0:
+		_feedback.text = "Enable radio and increase voice/master volume to preview."
+		return
+	_radio_preview.stop()
+	DisplayServer.tts_stop()
+	var key: String = RADIO_PREVIEWS[_preview_index % RADIO_PREVIEWS.size()]
+	_preview_index += 1
+	var path: String = "res://assets/audio/mission_radio/" + key + ".ogg"
+	if not ResourceLoader.exists(path):
+		_feedback.text = "Bundled radio preview unavailable."
+		return
+	_radio_preview.stream = load(path) as AudioStream
+	if _radio_preview.stream == null:
+		_feedback.text = "Radio preview could not be loaded."
+		return
+	_radio_preview.volume_db = linear_to_db(maxf(0.0001, _voice_volume.value))
+	_radio_preview.play()
+	_feedback.text = "Offline radio preview: " + key.replace("_", " ").capitalize()
 
 func _menu() -> void:
 	_save()
@@ -213,6 +240,10 @@ func _delete_save() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED:
+		if is_instance_valid(_radio_preview):
+			_radio_preview.stop()
+		if not is_instance_valid(_save_timer):
+			return
 		_save_timer.stop()
 		_flush_settings()
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
