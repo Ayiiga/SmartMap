@@ -52,3 +52,13 @@ for source, target in [(mission, '"moon"'), (expedition, "_target")]:
         assert f"GameState.award_stage({target}, {stage}" in source, stage
     assert "previous_altitude < 100.0" in source
 print("PASS: milestone reward source wiring and save guards")
+
+# Audio preferences must control the same bundled voice playback players use.
+audio = (base / "scripts/core/game_audio.gd").read_text()
+assert "AudioServer.set_bus_mute(master_bus, master_level <= 0.0)" in state
+assert 'RADIO_PREVIEWS' in settings and 'res://assets/audio/mission_radio/' in settings
+assert '_radio_preview.play()' in settings
+assert 'slider.value_changed.connect(func(value: float)' in settings
+assert 'float(GameState.settings.get("volume", 0.7))' in audio
+assert 'DisplayServer.tts_stop()' in audio
+print("PASS: master mute, radio preview and audio volume source wiring")
