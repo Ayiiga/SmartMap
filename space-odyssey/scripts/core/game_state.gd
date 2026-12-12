@@ -854,7 +854,10 @@ func mark_objective(target_index: int) -> void:
 
 func apply_settings() -> void:
 	Engine.max_fps = int(settings.get("target_fps", 30))
-	AudioServer.set_bus_volume_db(AudioServer.get_bus_index("Master"), linear_to_db(maxf(0.001, float(settings.get("volume", 0.7)))))
+	var master_bus: int = AudioServer.get_bus_index("Master")
+	var master_level: float = clampf(float(settings.get("volume", 0.7)), 0.0, 1.0)
+	AudioServer.set_bus_volume_db(master_bus, linear_to_db(maxf(0.0001, master_level)))
+	AudioServer.set_bus_mute(master_bus, master_level <= 0.0)
 	var quality: int = clampi(int(settings.get("graphics", 0)), 0, 2)
 	get_tree().root.scaling_3d_scale = [0.70, 0.85, 1.0][quality]
 	get_tree().root.msaa_3d = Viewport.MSAA_2X if quality == 2 else Viewport.MSAA_DISABLED
