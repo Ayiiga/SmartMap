@@ -553,7 +553,7 @@ func _process(delta: float) -> void:
 		_progress = minf(100.0, _progress + delta * _transfer_rate)
 		for mark: int in [25, 50, 75]:
 			if previous < mark and _progress >= mark:
-				_notify(GameState.award_stage(_target, "transfer%d" % mark))
+				_notify(GameState.award_stage(_target, "transfer%d" % mark) + " · " + MissionRange.route(_target, mark).replace("\n", " · "))
 				_radio.announce("%s_%d" % ["transfer" if Catalog.FLYBY_PREREQUISITES.has(_target) else _target, mark])
 		if _fuel > 0.0:
 			var reward: String = _pickup_display.call("advance", _target, _progress, _axis.x, delta)
