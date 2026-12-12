@@ -366,26 +366,27 @@ func _on_launched() -> void:
 	if GameState.flight_step == 0:
 		GameState.record_flight_step(1)
 	_save_flight()
-	_set_status("Liftoff! Keep throttle high until SEPARATE lights up.")
+	_set_status(GameState.award_stage("earth", "launch") + " · Keep throttle high until SEPARATE lights up.")
 	GameAudio.effect("launch")
-	GameAudio.communicate("GigaOrbit mission control to pilot. Liftoff confirmed. Keep assisted flight on until stage separation.")
+	GameAudio.communicate("Excellent launching, Commander! Liftoff confirmed. Keep assisted flight on until stage separation.")
 
 func _on_separated() -> void:
 	if GameState.flight_step == 1:
 		GameState.record_flight_step(2)
 	_save_flight()
 	_drop_stage()
-	_set_status("Stage 1 released! Stage 2 engine engaged. Watch for ORBIT READY.")
+	_set_status(GameState.award_stage("earth", "booster", "Superb stage separation!") + " · Watch for ORBIT READY.")
 	GameAudio.effect("stage")
-	GameAudio.communicate("Stage separation successful. Second stage engaged. Continue to Earth orbit.")
+	GameAudio.communicate("Superb stage separation, Commander! Second stage engaged. Continue to Earth orbit.")
 
 func _on_orbit() -> void:
 	if GameState.flight_step == 2:
 		GameState.record_flight_step(3)
 	_save_flight()
 	GameAudio.effect("success")
-	GameAudio.communicate("Congratulations. Earth orbit is achieved. You can now try the comet dodging mission.")
+	GameAudio.communicate("Magnificent orbital insertion, Commander! Earth orbit is achieved. You can now try the comet dodging mission.")
 	_show_completion()
+	_set_status(GameState.award_stage("earth", "orbit"))
 
 func _on_failed(reason: String) -> void:
 	_save_flight()
