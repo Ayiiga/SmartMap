@@ -295,6 +295,47 @@ func prepare_campaign_next() -> String:
 	progress_changed.emit()
 	return target
 
+const STAGE_AWARDS: Dictionary = {
+	"launch": ["Excellent launching!", 25, 10],
+	"cloud": ["Brilliant atmospheric ascent!", 15, 5],
+	"booster": ["Superb booster separation!", 30, 15],
+	"core": ["Outstanding core stage separation!", 30, 15],
+	"orbit": ["Magnificent orbital insertion!", 40, 20],
+	"transfer25": ["Excellent trajectory!", 10, 5],
+	"transfer50": ["Fantastic halfway milestone!", 15, 10],
+	"transfer75": ["Superb interplanetary navigation!", 20, 10],
+	"approach": ["Brilliant planetary approach!", 25, 15],
+	"landing": ["Outstanding safe landing!", 50, 25],
+	"scan0": ["Excellent scientific discovery!", 15, 20],
+	"scan1": ["Brilliant sample collection!", 15, 20],
+	"scan2": ["Outstanding science work!", 15, 20],
+	"flag": ["Proud achievement: Ghana flag planted!", 25, 15]
+}
+var stage_awards_claimed: Dictionary = {}
+
+# First clear per destination/stage; saves currency and claim in one transaction.
+# Replays still celebrate success, but cannot farm first-clear bonuses.
+func award_stage(target: String, stage: String, praise: String = "") -> String:
+	if (target != "earth" and not Expedition.RECORDS.has(target)) or not STAGE_AWARDS.has(stage):
+		return ""
+	var award: Array = STAGE_AWARDS[stage]
+	var caption: String = str(award[0]) if praise.is_empty() else praise
+	var key: String = target + ":" + stage
+	if stage_awards_claimed.has(key):
+		return caption + " · Milestone already rewarded"
+	var cash: int = int(award[1])
+	var science: int = int(award[2])
+	stage_awards_claimed[key] = true
+	coins += cash
+	science_points += science
+	if not save_local():
+		stage_awards_claimed.erase(key)
+		coins -= cash
+		science_points -= science
+		return caption + " · Reward not saved; retry later"
+	progress_changed.emit()
+	return "%s · +%d coins · +%d science points" % [caption, cash, science]
+
 func pickup_logged(target: String, index: int) -> bool:
 	return (attempted_pickups.get(target, {}) as Dictionary).has(str(index))
 
@@ -571,6 +612,7 @@ func save_local() -> bool:
 		"owned_crew": owned_crew,
 		"active_rocket": active_rocket,
 		"flight_pickups": flight_pickups,
+		"stage_awards_claimed": stage_awards_claimed,
 		"attempted_pickups": attempted_pickups,
 		"discoveries": discoveries,
 		"expedition_records": expedition_records,
@@ -623,6 +665,17 @@ func load_local() -> void:
 				crew_slots[role] = member_id
 	crew_confirmed = bool(data.get("crew_confirmed", false))
 	coins = maxi(0, int(data.get("coins", 250)))
+	stage_awards_claimed = {}
+	var saved_stage_awards: Variant = data.get("stage_awards_claimed", {})
+	if saved_stage_awards is Dictionary:
+		var award_targets: Array = Expedition.RECORDS.keys()
+		if not award_targets.has("earth"):
+			award_targets.append("earth")
+		for award_target: String in award_targets:
+			for stage: String in STAGE_AWARDS:
+				var award_key: String = award_target + ":" + stage
+				if saved_stage_awards.get(award_key, false) == true:
+					stage_awards_claimed[award_key] = true
 	flight_pickups = {}
 	var saved_pickups: Variant = data.get("flight_pickups", {})
 	if saved_pickups is Dictionary:
@@ -831,6 +884,7 @@ func erase_progress() -> void:
 	crew_slots = {"Flight Cadets": "nambe", "Rocket Pilots": "ayiiga", "Science Explorers": "zuuri"}
 	crew_confirmed = false
 	coins = 250
+	stage_awards_claimed.clear()
 	owned_rockets.clear()
 	owned_crew.clear()
 	active_rocket = Fleet.STARTER
