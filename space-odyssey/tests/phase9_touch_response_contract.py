@@ -36,3 +36,19 @@ for source in (mission, expedition):
 stick = (base / "scripts/flight/flight_stick.gd").read_text()
 assert "func reset_touch()" in stick and "touch.canceled" in stick
 print("PASS: native input for all touch fingers, reset hooks and deferred camera saves are wired")
+
+# Milestone rewards must be connected to both actual expedition scenes.
+state = (base / "scripts/core/game_state.gd").read_text()
+assert 'func award_stage(' in state
+assert '"stage_awards_claimed": stage_awards_claimed' in state
+assert 'data.get("stage_awards_claimed", {})' in state
+assert 'stage_awards_claimed.clear()' in state
+award = state.split("func award_stage(", 1)[1].split("func pickup_logged(", 1)[0]
+assert award.index("stage_awards_claimed.has(key)") < award.index("coins += cash")
+assert "if not save_local():" in award
+assert "coins -= cash" in award and "science_points -= science" in award
+for source, target in [(mission, '"moon"'), (expedition, "_target")]:
+    for stage in ('"launch"', '"orbit"', '"transfer%d" % mark', '"approach"', '"landing"', '"scan%d" % index', '"flag"'):
+        assert f"GameState.award_stage({target}, {stage}" in source, stage
+    assert "previous_altitude < 100.0" in source
+print("PASS: milestone reward source wiring and save guards")
