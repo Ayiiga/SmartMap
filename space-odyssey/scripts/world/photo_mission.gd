@@ -348,7 +348,8 @@ func _update_ascent() -> void:
 	if _running and stage > 0:
 		if stage >= 2:
 			_separated_at = _timer
-		_notice_message(Flight.STAGES[stage])
+		var reward_stage: String = ["launch", "cloud", "booster", "core"][stage]
+		_notice_message(GameState.award_stage("moon", reward_stage))
 		GameAudio.effect("stage")
 		_radio.announce("ascent_%d" % stage)
 
@@ -621,7 +622,11 @@ func _physics_process(delta: float) -> void:
 		"launch":
 			var acceleration: float = _throttle * (92.0 + 8.0 * (int(GameState.upgrades["engine"]) - 1)) + (13.0 if bool(GameState.settings.get("assisted_controls", true)) else 0.0) - 10.5
 			_speed = clampf(_speed + acceleration * float(_rocket_profile["ascent"]) * delta, 0.0, 1850.0)
+			var previous_altitude: float = _altitude
 			_altitude = minf(MissionRange.ORBIT_ENTRY_M, _altitude + _speed * delta * 6.0)
+			if previous_altitude < 100.0 and _altitude >= 100.0:
+				_notice_message(GameState.award_stage("moon", "launch"))
+				GameAudio.effect("success")
 			_update_ascent()
 			_fuel = maxf(0.0, _fuel - delta * (_throttle * 0.34 + 0.02))
 			if _altitude >= MissionRange.ORBIT_ENTRY_M:
@@ -712,7 +717,7 @@ func _update_transfer(delta: float) -> void:
 func _report_transfer(previous: float) -> void:
 	for mark: int in [25, 50, 75]:
 		if previous < mark and _distance >= mark:
-			_notice_message("Mission Control · %s" % MissionRange.route("moon", mark).replace("\n", " · "))
+			_notice_message(GameState.award_stage("moon", "transfer%d" % mark) + " · " + MissionRange.route("moon", mark).replace("\n", " · "))
 			_radio.announce("moon_%d" % mark)
 
 func _course_correction() -> void:
@@ -750,7 +755,7 @@ func _complete_orbit() -> void:
 	_running = true
 	_course_error = Vector2(-0.50, -0.32)
 	_fuel = maxf(20.0, _fuel)
-	_notice_message("Earth orbit reached. Trans-lunar flight underway.")
+	_notice_message(GameState.award_stage("moon", "orbit") + " · Trans-lunar flight underway.")
 	_radio.announce("earth_orbit")
 	_refresh_photo()
 	_save_checkpoint()
@@ -763,7 +768,7 @@ func _enter_landing() -> void:
 	_descent = 5.8
 	_throttle = 0.43
 	_offset = 12.0
-	_notice_message("Moon approach. Descent underway.")
+	_notice_message(GameState.award_stage("moon", "approach") + " · Descent underway.")
 	_radio.announce("descent")
 	_radio.queue_sonification("moon")
 	_refresh_photo()
@@ -776,7 +781,7 @@ func _finish_landing() -> void:
 	_touchdown_grade = "A" if _descent < 4.0 else "B"
 	GameState.award_landing("moon", _touchdown_grade, true)
 	GameAudio.effect("success")
-	_notice_message("Touchdown! First landing awards coins + science.")
+	_notice_message(GameState.award_stage("moon", "landing", "Superb soft landing!" if _touchdown_grade == "A" else "Excellent safe landing!"))
 	_flight_message.celebrate_arrival("moon", true)
 	_radio.announce("touchdown")
 	_refresh_photo()
@@ -857,7 +862,7 @@ func _perform_eva_action() -> void:
 		if not _flag_planted and absf(_eva_x - 84.0) <= 11.0:
 			_flag_planted = true
 			GameAudio.effect("success")
-			_notice_message("Ghana flag raised! Return safely to the lander.")
+			_notice_message(GameState.award_stage("moon", "flag") + " · Return safely to the lander.")
 			_radio.announce("flag")
 		elif _flag_planted and _eva_x <= 9.0:
 			_reward_field_task("Lunar Flag Explorer", 125, 75)
@@ -966,7 +971,7 @@ func _finish_sample() -> void:
 	if GameState.record_discovery("moon", index):
 		_attempt_discoveries += 1
 		_reveal.call("show_discovery", "moon", index)
-	_notice_message("%s secured · %d/3" % [Catalog.discovery("moon", index)[0], _count_samples()])
+	_notice_message(GameState.award_stage("moon", "scan%d" % index) + " · %s secured (%d/3)" % [Catalog.discovery("moon", index)[0], _count_samples()])
 	_save_checkpoint()
 
 func _count_samples() -> int:

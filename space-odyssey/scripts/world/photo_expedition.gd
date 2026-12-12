@@ -317,7 +317,8 @@ func _update_ascent() -> void:
 	if _running and stage > 0:
 		if stage >= 2:
 			_separated_at = _timer
-		_notify(Flight.STAGES[stage])
+		var reward_stage: String = ["launch", "cloud", "booster", "core"][stage]
+		_notify(GameState.award_stage(_target, reward_stage))
 		GameAudio.effect("stage")
 		_radio.announce("ascent_%d" % stage)
 
@@ -530,12 +531,16 @@ func _process(delta: float) -> void:
 		return
 	if _phase == "launch":
 		_launch_speed = minf(1850.0, _launch_speed + delta * float(_rocket_profile["ascent"]) * (81.0 + 8.0 * (int(GameState.upgrades["engine"]) - 1) - absf(_axis.x) * 12.0))
+		var previous_altitude: float = _launch_altitude
 		_launch_altitude = minf(MissionRange.ORBIT_ENTRY_M, _launch_altitude + _launch_speed * delta * 6.0)
+		if previous_altitude < 100.0 and _launch_altitude >= 100.0:
+			_notify(GameState.award_stage(_target, "launch"))
+			GameAudio.effect("success")
 		_fuel = maxf(0.0, _fuel - delta * 0.28)
 		_update_ascent()
 		if _launch_altitude >= MissionRange.ORBIT_ENTRY_M:
 			_phase = "approach"
-			_notify("Earth orbit reached. Departing for %s." % _target.capitalize())
+			_notify(GameState.award_stage(_target, "orbit") + " · Departing for %s." % _target.capitalize())
 			_radio.announce("earth_orbit")
 			_update_backdrop()
 			_apply_camera()
@@ -548,7 +553,7 @@ func _process(delta: float) -> void:
 		_progress = minf(100.0, _progress + delta * _transfer_rate)
 		for mark: int in [25, 50, 75]:
 			if previous < mark and _progress >= mark:
-				_notify("Mission Control · %s" % MissionRange.route(_target, mark).replace("\n", " · "))
+				_notify(GameState.award_stage(_target, "transfer%d" % mark) + " · " + MissionRange.route(_target, mark).replace("\n", " · "))
 				_radio.announce("%s_%d" % ["transfer" if Catalog.FLYBY_PREREQUISITES.has(_target) else _target, mark])
 		if _fuel > 0.0:
 			var reward: String = _pickup_display.call("advance", _target, _progress, _axis.x, delta)
@@ -560,7 +565,7 @@ func _process(delta: float) -> void:
 			_running = _is_surface()
 			_gear = _running and bool(GameState.settings.get("assisted_controls", true))
 			_phase = "landing" if _is_surface() else "explore"
-			_notify("Approach complete. Descending." if _is_surface() else "Flyby started. Collect beacons and scan three targets.")
+			_notify(GameState.award_stage(_target, "approach") + (" · Descending." if _is_surface() else " · Flyby started."))
 			_radio.announce("descent" if _is_surface() else "flyby")
 			_radio.queue_sonification(_target)
 			if not _is_surface():
@@ -585,7 +590,7 @@ func _process(delta: float) -> void:
 				_grade = "A" if _descent < 4.0 else "B"
 				if _target == "mars":
 					GameState.award_landing("mars", _grade, true)
-				_notify("Touchdown on %s. Collect samples and return." % _target.capitalize())
+				_notify(GameState.award_stage(_target, "landing", "Superb soft landing!" if _grade == "A" else "Excellent safe landing!") + " · Collect samples.")
 				_radio.announce("touchdown")
 				_flight_message.celebrate_arrival(_target, true)
 				_save()
@@ -691,7 +696,7 @@ func _interact() -> void:
 		_notify(str(Catalog.discovery(_target, i)[1]).capitalize() + ("…" if _is_surface() else " · Hold alignment"))
 	elif _target == "mars" and not _flag_planted and absf(_position - 90.0) <= 8.0:
 		_flag_planted = true
-		_notify("Ghana mission flag planted at the designated Mars marker.")
+		_notify(GameState.award_stage(_target, "flag"))
 		GameAudio.effect("success")
 		_radio.announce("flag")
 	elif _count_checks() == 3 and _position <= 9.0 and (_target != "mars" or _flag_planted):
@@ -710,7 +715,7 @@ func _finish_discovery() -> void:
 	if GameState.record_discovery(_target, index):
 		_attempt_discoveries += 1
 		_reveal.call("show_discovery", _target, index)
-	_notify("%s logged · %d/3" % [Catalog.discovery(_target, index)[0], _count_checks()])
+	_notify(GameState.award_stage(_target, "scan%d" % index) + " · %s logged (%d/3)" % [Catalog.discovery(_target, index)[0], _count_checks()])
 	_save()
 
 func _count_checks() -> int:
