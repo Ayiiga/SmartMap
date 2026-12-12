@@ -12,6 +12,7 @@ var _sound_cache: Dictionary = {}
 var _next_sfx: int = 0
 var _last_radio: String = ""
 var _speech_enabled: bool = false
+var _last_radio_ms: int = -10000
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -49,7 +50,7 @@ func sync_settings() -> void:
 		player.volume_db = linear_to_db(float(prefs.get("sound_volume", 0.65)))
 		if not effects_on:
 			player.stop()
-	var speech_on: bool = bool(prefs.get("voice_enabled", true))
+	var speech_on: bool = bool(prefs.get("voice_enabled", true)) and float(prefs.get("voice_volume", 0.8)) > 0.0 and float(prefs.get("volume", 0.7)) > 0.0
 	if _speech_enabled and not speech_on:
 		DisplayServer.tts_stop()
 	_speech_enabled = speech_on
@@ -64,21 +65,30 @@ func effect(name: String) -> void:
 	player.play()
 
 func communicate(message: String, urgent: bool = false) -> void:
+	var now: int = Time.get_ticks_msec()
+	if not urgent and message == _last_radio and now - _last_radio_ms < 1500:
+		return
+	_last_radio_ms = now
 	_last_radio = message
 	radio_message.emit(message)
 	effect("warning" if urgent else "radio")
-	if not bool(GameState.settings.get("voice_enabled", true)):
+	if not _speech_enabled:
 		return
 	var voices: PackedStringArray = DisplayServer.tts_get_voices_for_language("en")
 	if not voices.is_empty():
-		DisplayServer.tts_speak(message, voices[0], clampi(roundi(float(GameState.settings.get("voice_volume", 0.8)) * 100.0), 0, 100), 1.0, 1.05, 0, true)
+		DisplayServer.tts_speak(message, voices[0], clampi(roundi(clampf(float(GameState.settings.get("voice_volume", 0.8)), 0.0, 1.0) * clampf(float(GameState.settings.get("volume", 0.7)), 0.0, 1.0) * 100.0), 0, 100), 1.0, 1.0, 0, true)
 	# No installed offline voice? Subtitles and synthetic radio chimes still work.
 
 func repeat_radio() -> void:
 	if _last_radio.is_empty():
 		communicate("Mission Control standing by. Select SCAN or request a status report.")
 	else:
+		_last_radio_ms = -10000
 		communicate(_last_radio)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED:
+		DisplayServer.tts_stop()
 
 func speech_supported() -> bool:
 	return not DisplayServer.tts_get_voices_for_language("en").is_empty()

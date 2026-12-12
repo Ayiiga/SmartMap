@@ -36,3 +36,29 @@ for source in (mission, expedition):
 stick = (base / "scripts/flight/flight_stick.gd").read_text()
 assert "func reset_touch()" in stick and "touch.canceled" in stick
 print("PASS: native input for all touch fingers, reset hooks and deferred camera saves are wired")
+
+# Milestone rewards must be connected to both actual expedition scenes.
+state = (base / "scripts/core/game_state.gd").read_text()
+assert 'func award_stage(' in state
+assert '"stage_awards_claimed": stage_awards_claimed' in state
+assert 'data.get("stage_awards_claimed", {})' in state
+assert 'stage_awards_claimed.clear()' in state
+award = state.split("func award_stage(", 1)[1].split("func pickup_logged(", 1)[0]
+assert award.index("stage_awards_claimed.has(key)") < award.index("coins += cash")
+assert "if not save_local():" in award
+assert "coins -= cash" in award and "science_points -= science" in award
+for source, target in [(mission, '"moon"'), (expedition, "_target")]:
+    for stage in ('"launch"', '"orbit"', '"transfer%d" % mark', '"approach"', '"landing"', '"scan%d" % index', '"flag"'):
+        assert f"GameState.award_stage({target}, {stage}" in source, stage
+    assert "previous_altitude < 100.0" in source
+print("PASS: milestone reward source wiring and save guards")
+
+# Audio preferences must control the same bundled voice playback players use.
+audio = (base / "scripts/core/game_audio.gd").read_text()
+assert "AudioServer.set_bus_mute(master_bus, master_level <= 0.0)" in state
+assert 'RADIO_PREVIEWS' in settings and 'res://assets/audio/mission_radio/' in settings
+assert '_radio_preview.play()' in settings
+assert 'slider.value_changed.connect(func(value: float)' in settings
+assert 'float(GameState.settings.get("volume", 0.7))' in audio
+assert 'DisplayServer.tts_stop()' in audio
+print("PASS: master mute, radio preview and audio volume source wiring")
